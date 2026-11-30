@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ledgermind"
+version = "1.0.0"
+description = "Ledgermind - Autonomous Accounts Payable platform"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "email-validator>=2.2",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "alembic>=1.14",
+    "aiosqlite>=0.20",
+    "asyncpg>=0.30",
+    "psycopg2-binary>=2.9",
+    "greenlet>=3.1",
+    "httpx>=0.27",
+    "anthropic>=0.40",
+    "cryptography>=43.0",
+    "pyjwt>=2.9",
+    "bcrypt>=4.2",
+    "redis>=5.2",
+    "python-multipart>=0.0.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "anyio>=4.6",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[project.scripts]
+ledgermind = "ledgermind.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src"]
+filterwarnings = ["ignore::DeprecationWarning"]
+markers = [
+    "slow: long running tests",
+    "performance: throughput / latency characterisation",
+    "security: authz / tenant-isolation / injection tests",
+    "e2e: full business-workflow tests",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "RUF"]
+ignore = ["S101", "S105", "S106", "S311", "B008", "E501", "RUF012", "RUF005", "RUF046"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "B011"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_unused_ignores = true
+ignore_missing_imports = true
