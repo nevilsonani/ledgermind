@@ -47,8 +47,13 @@ _TRANSITIONS: Mapping[InvoiceStatus, frozenset[InvoiceStatus]] = {
     InvoiceStatus.MATCHING: frozenset({
         InvoiceStatus.EXCEPTION, InvoiceStatus.PENDING_APPROVAL, InvoiceStatus.APPROVED, InvoiceStatus.REJECTED,
     }),
+    # EXCEPTION -> APPROVED is the override path: an authorised approver can
+    # accept a match/policy exception with their eyes open. The transition is
+    # legal here; the *authority* to use it (invoices:override) is enforced in
+    # the approval service, and every override is audited.
     InvoiceStatus.EXCEPTION: frozenset({
-        InvoiceStatus.MATCHING, InvoiceStatus.PENDING_APPROVAL, InvoiceStatus.REJECTED, InvoiceStatus.VOID,
+        InvoiceStatus.MATCHING, InvoiceStatus.PENDING_APPROVAL, InvoiceStatus.APPROVED,
+        InvoiceStatus.REJECTED, InvoiceStatus.VOID,
     }),
     InvoiceStatus.PENDING_APPROVAL: frozenset({InvoiceStatus.APPROVED, InvoiceStatus.REJECTED, InvoiceStatus.EXCEPTION}),
     InvoiceStatus.APPROVED: frozenset({InvoiceStatus.SCHEDULED, InvoiceStatus.VOID}),
