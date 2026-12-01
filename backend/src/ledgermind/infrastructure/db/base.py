@@ -64,7 +64,12 @@ def create_engine(settings: Settings) -> AsyncEngine:
 
         @event.listens_for(engine.sync_engine, "begin")
         def _sqlite_explicit_begin(connection):  # pragma: no cover - driver glue
-            connection.exec_driver_sql("BEGIN")
+            # IMMEDIATE, not plain BEGIN. A deferred transaction takes the
+            # write lock at its first write, and if another writer holds it by
+            # then SQLite returns SQLITE_BUSY straight away rather than
+            # honouring busy_timeout -- so concurrent workers claiming jobs
+            # would fail mid-transaction instead of queueing politely.
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
 
         return engine
 

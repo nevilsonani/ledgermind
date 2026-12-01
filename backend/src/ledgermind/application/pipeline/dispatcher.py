@@ -32,6 +32,10 @@ from ledgermind.infrastructure.db.unit_of_work import UnitOfWorkFactory
 
 log = get_logger(__name__)
 
+# A retry delayed longer than this is effectively parked: an operator
+# watching a backlog drain needs it to keep moving.
+MAX_BACKOFF_SECONDS = 300.0
+
 
 @dataclass(slots=True)
 class TickReport:
@@ -106,7 +110,11 @@ class JobDispatcher:
             if not retryable:
                 # Don't waste attempts on something that cannot succeed.
                 fresh.attempts = fresh.max_attempts
-            backoff = min(300.0, 2.0 ** min(fresh.attempts, 8))
+            # Exponential backoff, capped at five minutes. The exponent is
+            # clamped only to keep 2**n finite for an absurd attempt count --
+            # high enough that MAX_BACKOFF, not the clamp, is what actually
+            # bounds the delay.
+            backoff = min(MAX_BACKOFF_SECONDS, 2.0 ** min(fresh.attempts, 24))
             fresh.fail(now, message, code=code, backoff_seconds=backoff)
             await uow.jobs.save(fresh)
         log.warning("job failed", extra={"job_id": job.id, "job_type": job.job_type.value,
