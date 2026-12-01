@@ -10,10 +10,10 @@ tune the platform's risk appetite without a code change.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import NoDecode, BaseSettings, SettingsConfigDict
 
 Environment = Literal["development", "test", "staging", "production"]
 DEV_PLACEHOLDER = "dev-only-insecure-change-me"
@@ -39,8 +39,14 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8000
     root_path: str = ""
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
-    trusted_hosts: list[str] = Field(default_factory=lambda: ["*"])
+    # NoDecode, because pydantic-settings JSON-decodes list-typed fields at the
+    # *source* level -- before any validator runs. Without it a plain
+    # comma-separated value, which is what every deployment actually writes,
+    # raises SettingsError at startup and the service never boots. The
+    # _split_csv validator below then accepts CSV or a JSON array.
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:3000"])
+    trusted_hosts: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["*"])
     max_request_bytes: int = 8 * 1024 * 1024  # invoices can carry document text
 
     # -- persistence ------------------------------------------------------- #
@@ -109,14 +115,30 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", "trusted_hosts", mode="before")
     @classmethod
     def _split_csv(cls, value):
-        if isinstance(value, str):
-            value = value.strip()
-            if not value:
-                return []
-            if value.startswith("["):
-                return value
-            return [item.strip() for item in value.split(",") if item.strip()]
-        return value
+        """Accept a comma-separated string, a JSON array, or a real list.
+
+        CSV is what people actually write in a ``.env`` file or a compose
+        manifest; a JSON array is what an orchestrator templating a config map
+        tends to emit. Both are parsed here rather than relying on
+        pydantic-settings' own decoding, which the ``NoDecode`` annotation on
+        these fields deliberately disables.
+        """
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        if not value:
+            return []
+        if value.startswith("["):
+            import json
+
+            try:
+                parsed = json.loads(value)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"expected a JSON array or a comma-separated list: {exc}") from exc
+            if not isinstance(parsed, list):
+                raise ValueError("expected a JSON array")
+            return [str(item).strip() for item in parsed if str(item).strip()]
+        return [item.strip() for item in value.split(",") if item.strip()]
 
     @field_validator("log_level", mode="before")
     @classmethod

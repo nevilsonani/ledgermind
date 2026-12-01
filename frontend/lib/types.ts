@@ -59,6 +59,39 @@ export interface WhoAmI {
   is_service: boolean;
 }
 
+export interface UserOut {
+  id: string;
+  tenant_id: string;
+  email: string;
+  display_name: string;
+  role: Role;
+  is_active: boolean;
+  /** Minor units. Null means the role's default applies. */
+  approval_limit: number | null;
+  last_login_at: string | null;
+  created_at: string;
+}
+
+export interface ApiKeyOut {
+  id: string;
+  name: string;
+  prefix: string;
+  role: Role;
+  granted_scopes: string[];
+  expires_at: string | null;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface MintedApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  /** Returned exactly once. Only a hash is stored server-side. */
+  secret: string;
+}
+
 export type InvoiceStatus =
   | "received"
   | "extracting"

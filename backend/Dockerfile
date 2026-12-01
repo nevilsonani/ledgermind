@@ -34,7 +34,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     # Structured logs by default: a container's stdout is almost always being
     # scraped by something that wants JSON.
-    LEDGERMIND_LOG_FORMAT=json
+    LEDGERMIND_LOG_FORMAT=json \
+    # Containers must listen on all interfaces to be reachable from outside.
+    LEDGERMIND_HOST=0.0.0.0 \
+    LEDGERMIND_PORT=8000
 
 RUN apt-get update \
     && apt-get install --no-install-recommends -y libpq5 curl \
@@ -61,7 +64,13 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl --fail --silent http://127.0.0.1:8000/health || exit 1
 
-# Uvicorn directly, one worker per container: let the orchestrator scale by
-# replica count, so each process has its own lifecycle and its own logs.
-CMD ["uvicorn", "ledgermind.api.app:app_factory", "--factory", \
-     "--host", "0.0.0.0", "--port", "8000", "--log-config", "/dev/null"]
+# Through the CLI rather than invoking uvicorn directly.
+#
+# `ledgermind serve` passes log_config=None programmatically, which is the only
+# correct way to stop uvicorn installing its own logging config -- the
+# equivalent CLI flag (`--log-config /dev/null`) makes uvicorn try to parse
+# that path as an ini file and abort with "is an empty file".
+#
+# One worker per container: the orchestrator scales by replica count, so each
+# process keeps its own lifecycle and its own log stream.
+CMD ["ledgermind", "serve"]
