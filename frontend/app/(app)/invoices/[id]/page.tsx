@@ -238,10 +238,10 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                 ) : (
                   <Table head={["Inv line", "PO line", "Result", "Detail"]}>
                     {match.lines!.map((line) => (
-                      <tr key={line.invoice_line_no}>
-                        <Td mono>{line.invoice_line_no}</Td>
+                      <tr key={line.invoice_line}>
+                        <Td mono>{line.invoice_line}</Td>
                         <Td mono className="text-ink-muted">
-                          {line.po_line_no ?? "—"}
+                          {line.po_line ?? "—"}
                         </Td>
                         <Td>
                           <Pill tone={line.status === "matched" ? "clear" : "warn"}>

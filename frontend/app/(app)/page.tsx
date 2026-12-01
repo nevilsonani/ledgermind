@@ -241,21 +241,29 @@ function Forecast({
 }) {
   const max = Math.max(...buckets.map((b) => b.amount_minor ?? 0), 1);
   return (
-    <div className="flex h-40 items-end gap-3">
+    <div className="flex h-40 items-stretch gap-3">
       {buckets.map((bucket, index) => {
         const amount = bucket.amount_minor ?? 0;
         const overdue = (bucket.bucket ?? "").toLowerCase() === "overdue";
+        // The column is full height and the bar sizes itself inside it. A
+        // percentage height on the bar alone resolves against an auto-height
+        // parent and collapses to nothing.
         return (
-          <div key={`${bucket.bucket}-${index}`} className="flex flex-1 flex-col items-center gap-2">
+          <div
+            key={`${bucket.bucket}-${index}`}
+            className="flex h-full flex-1 flex-col items-center justify-end gap-1.5"
+          >
             <span className="font-mono text-[11px] tabular-nums text-ink-muted">
               {minorWithCurrency(amount, currency).replace(` ${currency}`, "")}
             </span>
             <div
-              className={`w-full rounded-t ${overdue ? "bg-state-risk/70" : "bg-brand/70"}`}
-              style={{ height: `${Math.max(4, Math.round((amount / max) * 100))}%` }}
-              title={minorWithCurrency(amount, currency)}
+              className={`w-full max-w-[4.5rem] rounded-t ${overdue ? "bg-state-risk/70" : "bg-brand/70"}`}
+              style={{ height: `${Math.max(3, Math.round((amount / max) * 100))}%` }}
+              title={`${bucket.bucket ?? ""}: ${minorWithCurrency(amount, currency)}`}
             />
-            <span className="text-[11px] text-ink-muted">{bucket.bucket ?? "—"}</span>
+            <span className="whitespace-nowrap text-[11px] text-ink-muted">
+              {bucket.bucket ?? "—"}
+            </span>
           </div>
         );
       })}

@@ -151,10 +151,17 @@ export interface InvoiceLine {
   tax: Money | null;
 }
 
-/** The shape the match engine serialises into `match_summary`. */
+/**
+ * The shape the match engine serialises into `match_summary`.
+ *
+ * The keys are `invoice_line` / `po_line`, not the `_no` suffix the DTOs use
+ * elsewhere: this JSON is persisted on the invoice row, so the stored shape is
+ * the contract. Renaming it server-side would blank the match table for every
+ * invoice already in the database.
+ */
 export interface MatchLine {
-  invoice_line_no: number;
-  po_line_no: number | null;
+  invoice_line: number;
+  po_line: number | null;
   status: string;
   exceptions: string[];
   detail: string;

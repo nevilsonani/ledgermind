@@ -57,6 +57,23 @@ class ProcessOutcome(StrEnum):
     REJECTED = "rejected"
 
 
+
+def narrate(reasons: list[str]) -> str:
+    """Join decision reasons into something a person can read.
+
+    Reasons arrive as independent clauses, some already punctuated and some
+    not. Joining them with a bare space produces "match exception present risk
+    flag present requires approval by ap_manager or higher", which reads as one
+    broken sentence -- and this string is what an approver sees at the top of
+    the invoice, so it has to be legible.
+    """
+    sentences = []
+    for reason in reasons:
+        text = (reason or "").strip().rstrip(".")
+        if text:
+            sentences.append(text[0].upper() + text[1:])
+    return ". ".join(sentences) + ("." if sentences else "")
+
 @dataclass(slots=True)
 class ProcessResult:
     invoice_id: str
@@ -69,7 +86,7 @@ class ProcessResult:
     extraction_confidence: float = 0.0
 
     def explain(self) -> str:
-        return " ".join(self.reasons)
+        return narrate(list(self.reasons))
 
 
 class InvoiceProcessor:
@@ -124,7 +141,7 @@ class InvoiceProcessor:
         # Missing the fields we need to decide at all -> human review.
         if invoice.total is None or not invoice.invoice_number:
             reasons.append("Missing invoice number or total; cannot process automatically.")
-            invoice.transition(InvoiceStatus.NEEDS_REVIEW, now=now, reason=" ".join(reasons))
+            invoice.transition(InvoiceStatus.NEEDS_REVIEW, now=now, reason=narrate(reasons))
             await uow.invoices.save(invoice)
             return ProcessResult(invoice.id, ProcessOutcome.NEEDS_REVIEW, reasons,
                                  extraction_confidence=confidence)
@@ -167,7 +184,7 @@ class InvoiceProcessor:
             has_blocking_risk=risk.has_blocking,
             extraction_confident=extraction_confident,
         )
-        invoice.decision_reason = " ".join(reasons)
+        invoice.decision_reason = narrate(reasons)
         reasons.extend(decision.reasons)
 
         # ---- 6. decide ------------------------------------------------------ #
@@ -195,10 +212,14 @@ class InvoiceProcessor:
         # approver must resolve; otherwise it is a routine approval.
         needs_exception = not match_result.is_clean or risk.has_blocking or not extraction_confident
         target_status = InvoiceStatus.EXCEPTION if needs_exception else InvoiceStatus.PENDING_APPROVAL
-        invoice.transition(target_status, now=now, reason=" ".join(decision.reasons))
+        # One narration, used for both the invoice's decision text and the
+        # approval request's reason -- the approver reads this before deciding,
+        # so the two must not drift apart.
+        explanation = narrate(list(decision.reasons))
+        invoice.transition(target_status, now=now, reason=explanation)
 
         approval = await self._raise_approval(uow, invoice, decision.required_role or Role.AP_MANAGER,
-                                              " ".join(decision.reasons), now)
+                                              explanation, now)
         await uow.invoices.save(invoice)
         await self._audit(uow, invoice, "invoice.routed_for_approval", reasons)
         outcome = ProcessOutcome.EXCEPTION if needs_exception else ProcessOutcome.NEEDS_APPROVAL
@@ -293,7 +314,7 @@ class InvoiceProcessor:
         await uow.audit.record(
             tenant_id=invoice.tenant_id, actor_id="system", actor_kind="agent",
             action=action, resource_type="invoice", resource_id=invoice.id,
-            summary=" ".join(reasons)[:2000],
+            summary=narrate(reasons)[:2000],
             detail={"status": invoice.status.value, "amount_minor": invoice.amount.minor,
                     "risk_flags": invoice.risk_flags},
         )

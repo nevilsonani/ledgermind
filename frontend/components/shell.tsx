@@ -66,7 +66,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user || !user.scopes.includes("analytics:read")) return;
     let cancelled = false;
-    void (async () => {
+
+    const load = async () => {
       try {
         const dashboard = await api.get<Dashboard>("/api/v1/dashboard");
         if (!cancelled) {
@@ -78,9 +79,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       } catch {
         // A failed badge fetch must not blank the navigation.
       }
-    })();
+    };
+
+    void load();
+    // Also on an interval and on refocus: approving from a page updates that
+    // page's own data but not the shell's, and a queue badge that disagrees
+    // with the queue it points at trains people to ignore it.
+    const timer = window.setInterval(load, 30_000);
+    window.addEventListener("focus", load);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", load);
     };
   }, [user, pathname]);
 
