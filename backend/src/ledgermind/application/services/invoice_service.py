@@ -31,6 +31,9 @@ class IngestResult:
     invoice: Invoice
     created: bool
     duplicate_of: str | None = None
+    # Present when processing ran inline: the verdict plus the reasoning behind
+    # it, so the caller that submitted the document also receives the decision.
+    decision: ProcessResult | None = None
 
 
 class InvoiceService:
@@ -64,17 +67,18 @@ class InvoiceService:
                                    actor_kind=principal.kind, action="invoice.ingest",
                                    resource_type="invoice", resource_id=invoice.id,
                                    detail={"source": source, "reference": source_reference})
+            decision: ProcessResult | None = None
             if process_now:
-                result = await self._processor.process(uow, invoice)
+                decision = await self._processor.process(uow, invoice)
                 log.info("invoice processed inline", extra={"invoice_id": invoice.id,
-                                                            "outcome": result.outcome.value})
+                                                            "outcome": decision.outcome.value})
             else:
                 await uow.jobs.enqueue(Job(
                     id=new_id("job"), tenant_id=principal.tenant_id,
                     job_type=JobType.PROCESS_INVOICE, subject_id=invoice.id,
                     idempotency_key=f"process:{invoice.id}",
                 ))
-        return IngestResult(invoice, created=True)
+        return IngestResult(invoice, created=True, decision=decision)
 
     async def reprocess(self, principal: Principal, invoice_id: str) -> ProcessResult:
         """Re-run the pipeline, e.g. after a human corrected the extracted data."""

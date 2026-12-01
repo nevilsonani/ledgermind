@@ -13,6 +13,7 @@ import json
 import logging
 import sys
 import traceback
+from datetime import UTC, datetime
 from typing import Any
 
 from ledgermind.core.config import Settings
@@ -30,6 +31,18 @@ _COLORS = {"DEBUG": "\033[36m", "INFO": "\033[32m", "WARNING": "\033[33m", "ERRO
 _RESET = "\033[0m"
 
 
+def _iso_timestamp(record: logging.LogRecord) -> str:
+    """UTC ISO-8601 with milliseconds.
+
+    Built from ``record.created`` rather than ``formatTime``: millisecond
+    precision is not a ``strftime`` directive, so embedding one silently works
+    on glibc and raises ``ValueError`` on Windows -- which takes the whole log
+    line down, exactly when you most want it.
+    """
+    moment = datetime.fromtimestamp(record.created, tz=UTC)
+    return f"{moment.strftime('%Y-%m-%dT%H:%M:%S')}.{int(record.msecs):03d}Z"
+
+
 class JsonFormatter(logging.Formatter):
     def __init__(self, service: str, env: str) -> None:
         super().__init__()
@@ -38,7 +51,7 @@ class JsonFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
-            "ts": self.formatTime(record, "%Y-%m-%dT%H:%M:%S.%03dZ"),
+            "ts": _iso_timestamp(record),
             "level": record.levelname,
             "logger": record.name,
             "msg": record.getMessage(),
@@ -70,7 +83,7 @@ class ConsoleFormatter(logging.Formatter):
         extras = {k: v for k, v in record.__dict__.items() if k not in _RESERVED and not k.startswith("_")}
         tail = " ".join(f"{k}={v}" for k, v in scrub(extras).items())
         corr = ctx.correlation_id[-8:] if ctx.correlation_id else "--------"
-        line = (f"{color}{record.levelname:<8}{_RESET} {self.formatTime(record, '%H:%M:%S')} "
+        line = (f"{color}{record.levelname:<8}{_RESET} {_iso_timestamp(record)[11:23]} "
                 f"[{corr}] {record.name}: {scrub(record.getMessage())}")
         if tail:
             line += f"  {tail}"
