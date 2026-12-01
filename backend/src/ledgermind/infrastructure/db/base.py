@@ -53,6 +53,18 @@ def create_engine(settings: Settings) -> AsyncEngine:
             cursor.execute("PRAGMA journal_mode=WAL")
             cursor.execute("PRAGMA busy_timeout=5000")
             cursor.close()
+            # Hand transaction control to SQLAlchemy. pysqlite (and aiosqlite
+            # on top of it) otherwise opens transactions implicitly and, in
+            # particular, does *not* emit BEGIN before a SAVEPOINT -- so the
+            # savepoints this codebase relies on for insert-or-fail would run
+            # outside any transaction and survive a rollback of the enclosing
+            # unit of work. An approval that failed half way would leave the
+            # invoice updated and the audit row missing.
+            dbapi_connection.isolation_level = None
+
+        @event.listens_for(engine.sync_engine, "begin")
+        def _sqlite_explicit_begin(connection):  # pragma: no cover - driver glue
+            connection.exec_driver_sql("BEGIN")
 
         return engine
 

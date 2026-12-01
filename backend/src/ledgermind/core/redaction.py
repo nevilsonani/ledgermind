@@ -45,9 +45,35 @@ def mask_value(value: str, keep_prefix: int = 0) -> str:
     return value[:keep] + MASK * (len(value) - keep)
 
 
+# Secrets also arrive inline in prose: an exception message quoting a DSN, a
+# log line echoing a query string. Pattern-matching the *shape* of a secret
+# (below) misses these, because "hunter2" looks like an ordinary word -- what
+# gives it away is the key next to it.
+_INLINE_ASSIGNMENT = re.compile(
+    r"(?i)\b(" + "|".join([
+        "password", "passwd", "pwd", "secret", "secret_key", "signing_secret",
+        "token", "access_token", "refresh_token", "api_key", "apikey",
+        "authorization", "auth_token", "client_secret",
+    ]) + r")(\s*[=:]\s*)(\"?)([^\s,;&\"']{1,200})"
+)
+
+# A password embedded in a URL's userinfo: postgresql://user:pw@host/db.
+_URL_CREDENTIALS = re.compile(r"://([^:/@\s]+):([^@/\s]{1,200})@")
+
+
+def _redact_inline(text: str) -> str:
+    def assignment(match: re.Match[str]) -> str:
+        key, separator, quote, value = match.groups()
+        return f"{key}{separator}{quote}{PLACEHOLDER}"
+
+    text = _INLINE_ASSIGNMENT.sub(assignment, text)
+    return _URL_CREDENTIALS.sub(lambda m: f"://{m.group(1)}:{PLACEHOLDER}@", text)
+
+
 def redact_text(text: str) -> str:
     if not text:
         return text
+    text = _redact_inline(text)
     spans: list[tuple[int, int, str]] = []
     for _name, pattern, keep in _PATTERNS:
         for match in pattern.finditer(text):

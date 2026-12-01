@@ -324,6 +324,14 @@ class InvoiceRepository:
                 "invoice_id": invoice.id, "expected": expected_version, "actual": row.version,
             })
         m.invoice_apply(row, invoice)
+        if expected_version is not None:
+            # Advance the stored version here rather than trusting the caller
+            # to have mutated through a method that bumps it. A caller who
+            # sets a field directly would otherwise leave the row's version
+            # unchanged and silently disable the concurrency check for
+            # everyone else holding that row.
+            row.version = expected_version + 1
+            invoice.version = row.version
         try:
             async with self._s.begin_nested():
                 await self._s.flush()
@@ -456,8 +464,15 @@ class ApprovalRepository:
             raise NotFoundError("approval request not found")
         if expected_version is not None and row.version != expected_version:
             raise OptimisticConcurrencyError("approval was decided concurrently",
-                                             details={"approval_id": approval.id})
+                                             details={"approval_id": approval.id,
+                                                       "expected": expected_version,
+                                                       "actual": row.version})
         m.approval_apply(row, approval)
+        if expected_version is not None:
+            # See InvoiceRepository.save: the version is advanced here so the
+            # guard holds even if the caller mutated the aggregate directly.
+            row.version = expected_version + 1
+            approval.version = row.version
         await self._s.flush()
 
     async def pending_for_invoice(self, invoice_id: str, tenant_id: str) -> ApprovalRequest | None:

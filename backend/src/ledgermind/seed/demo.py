@@ -55,8 +55,15 @@ Description                           Qty      Unit Price        Amount
 """
 
 
-async def seed(settings: Settings) -> dict:
-    container = Container.build(settings)
+async def seed(settings: Settings, *, container: Container | None = None) -> dict:
+    """Load the demo workspace. Idempotent: safe to run against a seeded database.
+
+    A caller that already has a container passes it in -- tests do, so the
+    seeder shares their connection pool rather than opening a second one
+    against the same SQLite file and fighting it for the write lock.
+    """
+    owned = container is None
+    container = container or Container.build(settings)
     try:
         if settings.uses_sqlite:
             await container.database.create_all()
@@ -206,4 +213,5 @@ async def seed(settings: Settings) -> dict:
             "note": "All users share the same demo password. Use the API key via X-API-Key.",
         }
     finally:
-        await container.aclose()
+        if owned:
+            await container.aclose()

@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Iterable
 
+from ledgermind.core.errors import ValidationError
+
 # Minor-unit exponent per currency (most are 2; JPY/KRW are 0; some are 3).
 _MINOR_UNITS: dict[str, int] = {
     "USD": 2, "EUR": 2, "GBP": 2, "INR": 2, "CAD": 2, "AUD": 2, "CHF": 2,
@@ -24,8 +26,15 @@ _MINOR_UNITS: dict[str, int] = {
 DEFAULT_CURRENCY = "USD"
 
 
-class CurrencyMismatchError(ValueError):
-    """Raised when two Money values of different currencies are combined."""
+class CurrencyMismatchError(ValidationError, ValueError):
+    """Raised when two Money values of different currencies are combined.
+
+    Part of the error taxonomy (-> HTTP 422, code ``validation_error``) rather
+    than a bare ``ValueError``: a vendor billing in EUR against a USD purchase
+    order is bad *input*, which the caller can see and fix, not an internal
+    fault that should surface as a 500. ``ValueError`` stays in the bases so
+    existing ``except ValueError`` handlers keep working.
+    """
 
 
 def minor_units(currency: str) -> int:
@@ -40,7 +49,8 @@ class Money:
     def __post_init__(self) -> None:
         object.__setattr__(self, "currency", self.currency.upper())
         if len(self.currency) != 3 or not self.currency.isalpha():
-            raise ValueError(f"invalid currency code {self.currency!r}")
+            raise ValidationError(f"invalid currency code {self.currency!r}",
+                                  details={"currency": self.currency})
         if not isinstance(self.minor, int):
             raise TypeError("Money.minor must be an int (minor units)")
 

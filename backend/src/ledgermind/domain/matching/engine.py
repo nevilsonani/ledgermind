@@ -13,6 +13,8 @@ more than you ordered.
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
@@ -145,8 +147,12 @@ def match_invoice(
         line_exc: list[ExceptionCode] = []
         details: list[str] = []
 
-        # Price tolerance.
-        if not inv_line.unit_price.within(po_line.unit_price, pct_tol=tolerance.price_pct):
+        # Price tolerance -- one-sided, like the header TOTAL_OVER_PO check.
+        # Being *under*charged is not a control failure: a vendor honouring a
+        # discount must not land in the exception queue, or the touchless rate
+        # dies of false positives and real exceptions get lost in the noise.
+        overcharged = inv_line.unit_price > po_line.unit_price
+        if overcharged and not inv_line.unit_price.within(po_line.unit_price, pct_tol=tolerance.price_pct):
             line_exc.append(ExceptionCode.PRICE_OVER_TOLERANCE)
             details.append(f"unit price {inv_line.unit_price} vs PO {po_line.unit_price} (> {tolerance.price_pct}%)")
 
@@ -164,9 +170,13 @@ def match_invoice(
                 line_exc.append(ExceptionCode.QUANTITY_OVER_RECEIVED)
                 details.append(f"billing {inv_line.quantity} but only {received} received")
 
-        # Line amount tolerance.
+        # Line amount tolerance -- also one-sided, for the same reason. This
+        # catches arithmetic that does not follow from the line's own price and
+        # quantity (e.g. a quietly added "handling" uplift).
         expected_amount = po_line.unit_price * inv_line.quantity
-        if not inv_line.amount.within(expected_amount, abs_tol=tolerance.amount_abs, pct_tol=tolerance.price_pct):
+        if (inv_line.amount > expected_amount
+                and not inv_line.amount.within(expected_amount, abs_tol=tolerance.amount_abs,
+                                               pct_tol=tolerance.price_pct)):
             line_exc.append(ExceptionCode.AMOUNT_OVER_TOLERANCE)
             details.append(f"amount {inv_line.amount} vs expected {expected_amount}")
 
@@ -200,17 +210,45 @@ def _guess_po_line(po: PurchaseOrder, inv_line) -> object | None:
         hits = [line for line in po.lines if line.sku and line.sku == inv_line.sku]
         if len(hits) == 1:
             return hits[0]
-    inv_tokens = set(inv_line.description.lower().split())
+    inv_tokens = _tokens(inv_line.description)
+    if not inv_tokens:
+        return None
+
     scored = []
     for line in po.lines:
-        overlap = len(inv_tokens & set(line.description.lower().split()))
-        if overlap:
-            scored.append((overlap, line))
-    if scored:
-        scored.sort(key=lambda s: s[0], reverse=True)
-        if len(scored) == 1 or scored[0][0] > scored[1][0]:
-            return scored[0][1]
+        po_tokens = _tokens(line.description)
+        overlap = len(inv_tokens & po_tokens)
+        if not overlap:
+            continue
+        # One shared *generic* word is not evidence. "Executive massage chair"
+        # and "Ergonomic chair" overlap on "chair", and associating them would
+        # report a price exception on an item nobody ordered -- sending the
+        # approver to argue about price instead of about the item. A single
+        # token only counts when it is the whole of one description.
+        if overlap == 1 and min(len(inv_tokens), len(po_tokens)) > 1:
+            continue
+        scored.append((overlap, line))
+
+    if not scored:
+        return None
+    scored.sort(key=lambda s: s[0], reverse=True)
+    if len(scored) == 1 or scored[0][0] > scored[1][0]:
+        return scored[0][1]
     return None
+
+
+# Words that carry no identifying information, so they cannot count towards
+# associating an invoice line with a purchase-order line.
+_NOISE = frozenset({"the", "a", "an", "and", "or", "of", "for", "with", "per",
+                    "unit", "units", "item", "items", "ea", "each", "pack",
+                    "service", "services", "charge", "charges", "fee", "fees"})
+
+
+def _tokens(description: str) -> set[str]:
+    return {
+        token for token in re.split(r"[^a-z0-9]+", description.lower())
+        if token and token not in _NOISE and len(token) > 1
+    }
 
 
 def _explain(match_type: MatchType, status: MatchStatus, exceptions: list[ExceptionCode]) -> str:

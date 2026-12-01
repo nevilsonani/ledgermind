@@ -187,7 +187,14 @@ class Settings(BaseSettings):
             problems.append("LEDGERMIND_AI_PROVIDER=anthropic requires LEDGERMIND_ANTHROPIC_API_KEY")
         return problems
 
+    @property
     def sync_database_url(self) -> str:
+        """The same database, reachable by a synchronous driver.
+
+        Alembic executes DDL synchronously, so it cannot use the asyncpg /
+        aiosqlite URL the application runs on. Deriving it here rather than
+        configuring a second URL means the two can never drift apart.
+        """
         url = self.database_url
         if url.startswith("sqlite+aiosqlite"):
             return url.replace("sqlite+aiosqlite", "sqlite")
