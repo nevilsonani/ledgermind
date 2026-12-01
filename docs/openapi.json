@@ -1724,6 +1724,402 @@
         }
       }
     },
+    "/api/v1/purchase-orders": {
+      "post": {
+        "tags": [
+          "procurement"
+        ],
+        "summary": "Record a purchase order",
+        "operationId": "create_purchase_order_api_v1_purchase_orders_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "procurement"
+        ],
+        "summary": "List purchase orders",
+        "operationId": "list_purchase_orders_api_v1_purchase_orders_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PurchaseOrderStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "vendor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vendor Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Page size (max 200).",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Page size (max 200)."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PurchaseOrderOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/v1/purchase-orders/{po_id}": {
+      "get": {
+        "tags": [
+          "procurement"
+        ],
+        "summary": "Get a purchase order",
+        "operationId": "get_purchase_order_api_v1_purchase_orders__po_id__get",
+        "parameters": [
+          {
+            "name": "po_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Po Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/v1/purchase-orders/{po_id}/receipts": {
+      "post": {
+        "tags": [
+          "procurement"
+        ],
+        "summary": "Record a delivery against a PO",
+        "operationId": "create_receipt_api_v1_purchase_orders__po_id__receipts_post",
+        "parameters": [
+          {
+            "name": "po_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Po Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReceiptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoodsReceiptOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "procurement"
+        ],
+        "summary": "List deliveries against a PO",
+        "operationId": "list_receipts_api_v1_purchase_orders__po_id__receipts_get",
+        "parameters": [
+          {
+            "name": "po_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Po Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GoodsReceiptOut"
+                  },
+                  "title": "Response List Receipts Api V1 Purchase Orders  Po Id  Receipts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
     "/api/v1/approvals": {
       "get": {
         "tags": [
@@ -3467,6 +3863,101 @@
         ],
         "title": "CreateApiKeyRequest"
       },
+      "CreatePurchaseOrderRequest": {
+        "properties": {
+          "po_number": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Po Number"
+          },
+          "vendor_id": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 4,
+            "title": "Vendor Id"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "default": "USD"
+          },
+          "requires_receipt": {
+            "type": "boolean",
+            "title": "Requires Receipt",
+            "description": "False for services, where there is nothing to receive -- the invoice is then matched two-way against the PO alone.",
+            "default": true
+          },
+          "ordered_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Date"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderLineIn"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "po_number",
+          "vendor_id",
+          "lines"
+        ],
+        "title": "CreatePurchaseOrderRequest"
+      },
+      "CreateReceiptRequest": {
+        "properties": {
+          "receipt_number": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Receipt Number"
+          },
+          "received_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Date"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLineIn"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "receipt_number",
+          "lines"
+        ],
+        "title": "CreateReceiptRequest"
+      },
       "CreateVendorRequest": {
         "properties": {
           "name": {
@@ -3782,6 +4273,61 @@
         ],
         "title": "ExtractionOut"
       },
+      "GoodsReceiptOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "receipt_number": {
+            "type": "string",
+            "title": "Receipt Number"
+          },
+          "po_id": {
+            "type": "string",
+            "title": "Po Id"
+          },
+          "received_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "receipt_number",
+          "po_id",
+          "received_by",
+          "created_at",
+          "lines"
+        ],
+        "title": "GoodsReceiptOut"
+      },
       "HealthOut": {
         "properties": {
           "status": {
@@ -4056,7 +4602,16 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Risk Flags"
+            "title": "Risk Flags",
+            "description": "Risk codes, e.g. exact_duplicate, vendor_bank_changed."
+          },
+          "match_exceptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Match Exceptions",
+            "description": "Three-way match exception codes, e.g. price_over_tolerance. Surfaced on the summary so a queue row can say *why* an invoice is stuck without the client fetching each invoice's full match breakdown."
           },
           "decision_reason": {
             "type": "string",
@@ -4435,7 +4990,16 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Risk Flags"
+            "title": "Risk Flags",
+            "description": "Risk codes, e.g. exact_duplicate, vendor_bank_changed."
+          },
+          "match_exceptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Match Exceptions",
+            "description": "Three-way match exception codes, e.g. price_over_tolerance. Surfaced on the summary so a queue row can say *why* an invoice is stuck without the client fetching each invoice's full match breakdown."
           },
           "decision_reason": {
             "type": "string",
@@ -4713,6 +5277,44 @@
         ],
         "title": "Page[PaymentOut]"
       },
+      "Page_PurchaseOrderOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Number of items in this page."
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "count",
+          "limit",
+          "offset",
+          "has_more"
+        ],
+        "title": "Page[PurchaseOrderOut]"
+      },
       "Page_VendorOut_": {
         "properties": {
           "items": {
@@ -4952,6 +5554,233 @@
         ],
         "title": "ProposedActionOut"
       },
+      "PurchaseOrderLineIn": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Quantity"
+          },
+          "unit_price": {
+            "type": "string",
+            "pattern": "^\\d{1,15}(\\.\\d{1,6})?$",
+            "title": "Unit Price",
+            "description": "Decimal string in major units, e.g. \"1.20\"."
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          },
+          "gl_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gl Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "description",
+          "quantity",
+          "unit_price"
+        ],
+        "title": "PurchaseOrderLineIn"
+      },
+      "PurchaseOrderLineOut": {
+        "properties": {
+          "line_no": {
+            "type": "integer",
+            "title": "Line No"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          },
+          "quantity": {
+            "type": "number",
+            "title": "Quantity"
+          },
+          "unit_price": {
+            "$ref": "#/components/schemas/MoneyOut"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/MoneyOut"
+          },
+          "gl_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gl Code"
+          },
+          "billed_quantity": {
+            "type": "number",
+            "title": "Billed Quantity"
+          },
+          "received_quantity": {
+            "type": "number",
+            "title": "Received Quantity"
+          },
+          "open_quantity": {
+            "type": "number",
+            "title": "Open Quantity",
+            "description": "Ordered minus billed; what is still claimable."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "line_no",
+          "description",
+          "sku",
+          "quantity",
+          "unit_price",
+          "amount",
+          "gl_code",
+          "billed_quantity",
+          "received_quantity",
+          "open_quantity"
+        ],
+        "title": "PurchaseOrderLineOut"
+      },
+      "PurchaseOrderOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "po_number": {
+            "type": "string",
+            "title": "Po Number"
+          },
+          "vendor_id": {
+            "type": "string",
+            "title": "Vendor Id"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PurchaseOrderStatus"
+          },
+          "requires_receipt": {
+            "type": "boolean",
+            "title": "Requires Receipt"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyOut"
+          },
+          "buyer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Id"
+          },
+          "ordered_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Date"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "po_number",
+          "vendor_id",
+          "currency",
+          "status",
+          "requires_receipt",
+          "total",
+          "buyer_id",
+          "ordered_date",
+          "created_at",
+          "version",
+          "lines"
+        ],
+        "title": "PurchaseOrderOut"
+      },
+      "PurchaseOrderStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "partially_received",
+          "received",
+          "closed",
+          "cancelled"
+        ],
+        "title": "PurchaseOrderStatus"
+      },
       "ReadinessOut": {
         "properties": {
           "status": {
@@ -4987,6 +5816,52 @@
           "integration_mode"
         ],
         "title": "ReadinessOut"
+      },
+      "ReceiptLineIn": {
+        "properties": {
+          "po_line_no": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Po Line No"
+          },
+          "quantity_received": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Quantity Received"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "po_line_no",
+          "quantity_received"
+        ],
+        "title": "ReceiptLineIn"
+      },
+      "ReceiptLineOut": {
+        "properties": {
+          "po_line_no": {
+            "type": "integer",
+            "title": "Po Line No"
+          },
+          "quantity_received": {
+            "type": "number",
+            "title": "Quantity Received"
+          },
+          "received_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Received Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "po_line_no",
+          "quantity_received",
+          "received_date"
+        ],
+        "title": "ReceiptLineOut"
       },
       "RefreshRequest": {
         "properties": {
@@ -5710,6 +6585,10 @@
     {
       "name": "vendors",
       "description": "Vendor master data and the bank-change control path."
+    },
+    {
+      "name": "procurement",
+      "description": "Purchase orders and goods receipts -- the three-way match inputs."
     },
     {
       "name": "approvals",
