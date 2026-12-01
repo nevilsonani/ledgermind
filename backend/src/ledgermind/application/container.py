@@ -16,6 +16,7 @@ from ledgermind.application.pipeline.processor import InvoiceProcessor
 from ledgermind.application.services.approval_service import ApprovalService, PaymentService
 from ledgermind.application.services.auth_service import AuthService
 from ledgermind.application.services.invoice_service import InvoiceService
+from ledgermind.application.services.procurement_service import ProcurementService
 from ledgermind.application.services.vendor_service import AnalyticsService, VendorService
 from ledgermind.core.clock import SYSTEM_CLOCK, Clock
 from ledgermind.core.config import Settings
@@ -46,13 +47,14 @@ class Container:
     invoice_service: InvoiceService
     approval_service: ApprovalService
     payment_service: PaymentService
+    procurement_service: ProcurementService
     vendor_service: VendorService
     analytics_service: AnalyticsService
     tokens: TokenService
     agent: object | None = None
 
     @classmethod
-    def build(cls, settings: Settings, *, clock: Clock = SYSTEM_CLOCK) -> "Container":
+    def build(cls, settings: Settings, *, clock: Clock = SYSTEM_CLOCK) -> Container:
         configure_logging(settings)
         problems = settings.validate_for_runtime()
         if problems and settings.is_production:
@@ -79,6 +81,7 @@ class Container:
         invoice_service = InvoiceService(uow_factory, processor, clock=clock)
         approval_service = ApprovalService(uow_factory, clock=clock)
         payment_service = PaymentService(uow_factory, clock=clock)
+        procurement_service = ProcurementService(uow_factory, clock=clock)
         vendor_service = VendorService(uow_factory, clock=clock)
         analytics_service = AnalyticsService(uow_factory, clock=clock)
 
@@ -90,7 +93,8 @@ class Container:
             ai_gateway=ai_gateway, extraction=extraction, processor=processor,
             integrations=integrations, dispatcher=dispatcher, auth_service=auth_service,
             invoice_service=invoice_service, approval_service=approval_service,
-            payment_service=payment_service, vendor_service=vendor_service,
+            payment_service=payment_service, procurement_service=procurement_service,
+            vendor_service=vendor_service,
             analytics_service=analytics_service, tokens=tokens,
         )
 

@@ -54,7 +54,7 @@ class UserOut(Schema):
     created_at: datetime
 
     @classmethod
-    def of(cls, user: User) -> "UserOut":
+    def of(cls, user: User) -> UserOut:
         return cls(id=user.id, tenant_id=user.tenant_id, email=user.email,
                    display_name=user.display_name, role=user.role, is_active=user.is_active,
                    approval_limit=user.approval_limit_minor,
@@ -82,7 +82,7 @@ class WhoAmI(Schema):
     is_service: bool = False
 
     @classmethod
-    def of(cls, principal: Principal) -> "WhoAmI":
+    def of(cls, principal: Principal) -> WhoAmI:
         return cls(id=principal.id, tenant_id=principal.tenant_id, kind=principal.kind,
                    role=principal.role, email=principal.email,
                    display_name=principal.display_name,
@@ -112,7 +112,7 @@ class ApiKeyOut(Schema):
     created_at: datetime
 
     @classmethod
-    def of(cls, key: ApiKey) -> "ApiKeyOut":
+    def of(cls, key: ApiKey) -> ApiKeyOut:
         return cls(id=key.id, name=key.name, prefix=key.prefix, role=key.role,
                    granted_scopes=sorted(s.value for s in key.granted_scopes),
                    expires_at=key.expires_at, last_used_at=key.last_used_at,
@@ -126,5 +126,5 @@ class MintedApiKeyOut(Schema):
     secret: str = Field(description="Shown exactly once. Store it now; it is not recoverable.")
 
     @classmethod
-    def of(cls, minted: MintedApiKey) -> "MintedApiKeyOut":
+    def of(cls, minted: MintedApiKey) -> MintedApiKeyOut:
         return cls(id=minted.id, name=minted.name, prefix=minted.prefix, secret=minted.secret)

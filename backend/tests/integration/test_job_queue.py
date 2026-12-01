@@ -17,16 +17,24 @@ from ledgermind.core.ids import new_id
 from ledgermind.domain.identity.models import Tenant
 from ledgermind.domain.workflow.models import Job, JobStatus, JobType
 
-# The container under test runs on the system clock, so queue visibility
-# must be reasoned about relative to real time rather than a fixed date.
-NOW = datetime.now(UTC)
+
+def now() -> datetime:
+    """The reference instant, read per call.
+
+    The container under test runs on the system clock, so queue visibility has
+    to be reasoned about against real time. Capturing a module-level constant
+    at import makes these tests depend on how long the rest of the suite took
+    to run -- a backoff window that is in the future at import can already be
+    in the past by the time the test executes.
+    """
+    return datetime.now(UTC)
 
 
 class Clock:
     """A clock the test drives, so lease expiry needs no sleeping."""
 
-    def __init__(self, at: datetime = NOW) -> None:
-        self._now = at
+    def __init__(self, at: datetime | None = None) -> None:
+        self._now = at or datetime.now(UTC)
 
     def now(self) -> datetime:
         return self._now
@@ -51,7 +59,7 @@ def job(tenant_id: str, *, subject: str = "inv_1", key: str | None = None,
         available_at: datetime | None = None) -> Job:
     return Job(id=new_id("job"), tenant_id=tenant_id, job_type=job_type, subject_id=subject,
                idempotency_key=key or f"process:{subject}", max_attempts=max_attempts,
-               available_at=available_at or NOW)
+               available_at=available_at or now())
 
 
 class TestEnqueue:
@@ -112,7 +120,7 @@ class TestLeasing:
         # Backoff relies on this: a failed job must stay invisible until its
         # retry time, or the worker spins on it.
         async with container.uow_factory() as uow:
-            await uow.jobs.enqueue(job(tenant.id, available_at=NOW + timedelta(hours=1)))
+            await uow.jobs.enqueue(job(tenant.id, available_at=now() + timedelta(hours=1)))
         async with container.uow_factory() as uow:
             assert await uow.jobs.claim_one("worker-1", lease_seconds=60) is None
 
@@ -197,13 +205,15 @@ class TestFailureHandling:
             await uow.jobs.enqueue(job(tenant.id, max_attempts=3))
         async with container.uow_factory() as uow:
             claimed = await uow.jobs.claim_one("worker-1", lease_seconds=60)
-            claimed.fail(NOW, "upstream timeout", code="ai_timeout", backoff_seconds=60)
+            reference = now()
+            claimed.fail(reference, "upstream timeout", code="ai_timeout",
+                         backoff_seconds=900)
             await uow.jobs.save(claimed)
 
         async with container.uow_factory() as uow:
             reloaded = await uow.jobs.get(claimed.id)
         assert reloaded.status is JobStatus.PENDING
-        assert reloaded.available_at > NOW, "the retry must be delayed, not immediate"
+        assert reloaded.available_at > reference, "the retry must be delayed, not immediate"
         assert reloaded.last_error_code == "ai_timeout"
 
         # And it stays invisible until the delay has passed.
@@ -237,8 +247,8 @@ class TestFailureHandling:
         for _ in range(2):
             async with container.uow_factory() as uow:
                 claimed = await uow.jobs.claim_one("worker-1", lease_seconds=60)
-                claimed.fail(NOW, "permanent failure")
-                claimed.available_at = NOW
+                claimed.fail(now(), "permanent failure")
+                claimed.available_at = now()
                 await uow.jobs.save(claimed)
 
         async with container.uow_factory() as uow:
@@ -251,7 +261,7 @@ class TestFailureHandling:
             await uow.jobs.enqueue(job(tenant.id, max_attempts=1))
         async with container.uow_factory() as uow:
             claimed = await uow.jobs.claim_one("worker-1", lease_seconds=60)
-            claimed.fail(NOW, "fatal")
+            claimed.fail(now(), "fatal")
             await uow.jobs.save(claimed)
         async with container.uow_factory() as uow:
             assert await uow.jobs.claim_one("worker-2", lease_seconds=60) is None
@@ -261,7 +271,7 @@ class TestFailureHandling:
             await uow.jobs.enqueue(job(tenant.id))
         async with container.uow_factory() as uow:
             claimed = await uow.jobs.claim_one("worker-1", lease_seconds=60)
-            claimed.succeed(NOW)
+            claimed.succeed(now())
             await uow.jobs.save(claimed)
         async with container.uow_factory() as uow:
             assert (await uow.jobs.get(claimed.id)).status is JobStatus.SUCCEEDED
@@ -275,8 +285,8 @@ class TestLeaseRecovery:
         The lease is the liveness signal: once it expires without a heartbeat,
         the job is assumed abandoned and offered to someone else.
         """
-        from ledgermind.infrastructure.db.unit_of_work import UnitOfWorkFactory
         from ledgermind.infrastructure.crypto.encryption import build_cipher
+        from ledgermind.infrastructure.db.unit_of_work import UnitOfWorkFactory
 
         clock = Clock()
         factory = UnitOfWorkFactory(database, build_cipher(settings.master_encryption_key),
@@ -352,7 +362,7 @@ class TestDomainRules:
         pending = Job(id="job_1", tenant_id="ten_1", job_type=JobType.PROCESS_INVOICE,
                       subject_id="inv_1", idempotency_key="k")
         with pytest.raises(IllegalStateTransitionError):
-            pending.succeed(NOW)
+            pending.succeed(now())
 
     def test_payload_is_carried_through_the_queue(self, ):
         # Handlers depend on it; losing it silently would make a job a no-op.

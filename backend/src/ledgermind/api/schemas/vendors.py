@@ -25,7 +25,7 @@ class BankRefOut(Schema):
     updated_at: datetime
 
     @classmethod
-    def of(cls, bank: BankAccountRef | None) -> "BankRefOut | None":
+    def of(cls, bank: BankAccountRef | None) -> BankRefOut | None:
         if bank is None:
             return None
         return cls(last4=bank.last4, currency=bank.currency, country=bank.country,
@@ -63,7 +63,7 @@ class VendorOut(Schema):
     version: int
 
     @classmethod
-    def of(cls, vendor: Vendor) -> "VendorOut":
+    def of(cls, vendor: Vendor) -> VendorOut:
         return cls(
             id=vendor.id, tenant_id=vendor.tenant_id, name=vendor.name,
             normalized_name=vendor.normalized_name, status=vendor.status, risk=vendor.risk,

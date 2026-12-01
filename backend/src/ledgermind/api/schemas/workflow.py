@@ -41,7 +41,7 @@ class ApprovalOut(Schema):
     blocked_reason: str | None = None
 
     @classmethod
-    def of(cls, approval: ApprovalRequest, *, viewer: Principal | None = None) -> "ApprovalOut":
+    def of(cls, approval: ApprovalRequest, *, viewer: Principal | None = None) -> ApprovalOut:
         can_approve: bool | None = None
         blocked: str | None = None
         if viewer is not None:
@@ -83,7 +83,7 @@ class PaymentOut(Schema):
     version: int
 
     @classmethod
-    def of(cls, payment: Payment) -> "PaymentOut":
+    def of(cls, payment: Payment) -> PaymentOut:
         return cls(
             id=payment.id, tenant_id=payment.tenant_id, invoice_id=payment.invoice_id,
             vendor_id=payment.vendor_id, amount=MoneyOut.of(payment.amount), method=payment.method,
@@ -110,6 +110,6 @@ class ScheduleResponse(Schema):
     discount_captured: MoneyOut | None = None
 
     @classmethod
-    def of(cls, result: ScheduleResult) -> "ScheduleResponse":
+    def of(cls, result: ScheduleResult) -> ScheduleResponse:
         return cls(payment=PaymentOut.of(result.payment), created=result.created,
                    discount_captured=MoneyOut.of(result.discount_captured))

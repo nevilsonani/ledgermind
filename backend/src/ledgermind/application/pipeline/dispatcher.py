@@ -90,7 +90,7 @@ class JobDispatcher:
             except LedgermindError as exc:
                 await self._fail(job, now, f"{exc.code}: {exc.message}", exc.code, retryable=exc.retryable)
                 return False
-            except Exception as exc:  # noqa: BLE001 - a handler bug must not kill the worker
+            except Exception as exc:
                 log.exception("job handler crashed", extra={"job_id": job.id, "job_type": job.job_type.value})
                 await self._fail(job, now, str(exc)[:500], "internal_error", retryable=True)
                 return False
@@ -186,12 +186,12 @@ class WorkerRunner:
                 # Back off when idle so a quiet deployment is not a busy loop,
                 # but react immediately once work appears.
                 self._idle = 0.0 if report.did_work else min(self._idle + self._interval, 5.0)
-            except Exception:  # noqa: BLE001 - never die on one bad tick
+            except Exception:
                 log.exception("worker tick failed")
                 self._idle = min(self._idle + 1.0, 10.0)
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=self._interval + self._idle)
-            except (TimeoutError, asyncio.TimeoutError):
+            except TimeoutError:
                 continue
         log.info("worker stopped")
 
@@ -204,5 +204,5 @@ class WorkerRunner:
         if self._task is not None:
             try:
                 await asyncio.wait_for(self._task, timeout=15.0)
-            except (TimeoutError, asyncio.TimeoutError):
+            except TimeoutError:
                 self._task.cancel()

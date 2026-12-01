@@ -43,7 +43,7 @@ class AgentResponse(Schema):
     data: Any = None
 
     @classmethod
-    def of(cls, result: AgentResult) -> "AgentResponse":
+    def of(cls, result: AgentResult) -> AgentResponse:
         return cls(run_id=result.run_id, answer=result.answer, intent=result.intent,
                    tool_calls=list(result.tool_calls),
                    requires_confirmation=result.requires_confirmation,
@@ -75,7 +75,7 @@ class DashboardOut(Schema):
     cash_forecast: list[dict[str, Any]] = Field(default_factory=list)
 
     @classmethod
-    def of(cls, summary: DashboardSummary) -> "DashboardOut":
+    def of(cls, summary: DashboardSummary) -> DashboardOut:
         return cls(
             currency=summary.currency, invoice_counts=dict(summary.invoice_counts),
             open_payable_minor=summary.open_payable_minor, scheduled_minor=summary.scheduled_minor,
@@ -110,7 +110,7 @@ class TickResponse(Schema):
     did_work: bool
 
     @classmethod
-    def of(cls, report: TickReport) -> "TickResponse":
+    def of(cls, report: TickReport) -> TickResponse:
         return cls(claimed=report.claimed, succeeded=report.succeeded, failed=report.failed,
                    reclaimed=report.reclaimed, did_work=report.did_work)
 

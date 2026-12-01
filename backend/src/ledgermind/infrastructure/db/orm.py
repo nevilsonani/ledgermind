@@ -31,8 +31,8 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -153,7 +153,7 @@ class PurchaseOrderRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     version: Mapped[int] = mapped_column(Integer, default=1)
 
-    lines: Mapped[list["PurchaseOrderLineRow"]] = relationship(
+    lines: Mapped[list[PurchaseOrderLineRow]] = relationship(
         back_populates="purchase_order", cascade="all, delete-orphan", lazy="selectin",
         order_by="PurchaseOrderLineRow.line_no",
     )
@@ -252,7 +252,7 @@ class InvoiceRow(Base):
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
 
-    lines: Mapped[list["InvoiceLineRow"]] = relationship(
+    lines: Mapped[list[InvoiceLineRow]] = relationship(
         back_populates="invoice", cascade="all, delete-orphan", lazy="selectin",
         order_by="InvoiceLineRow.line_no",
     )

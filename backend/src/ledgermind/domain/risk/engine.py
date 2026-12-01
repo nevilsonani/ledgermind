@@ -20,7 +20,7 @@ black box. Blocking signals stop straight-through processing and force review.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from enum import StrEnum
 
 from ledgermind.core.money import Money

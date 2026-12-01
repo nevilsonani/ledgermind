@@ -9,10 +9,10 @@ the header total within the currency's minor unit.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
-from typing import Mapping
 
 from ledgermind.core.errors import IllegalStateTransitionError, ValidationError
 from ledgermind.core.money import Money, money_sum

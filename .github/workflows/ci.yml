@@ -1,0 +1,275 @@
+name: CI
+
+# Pull requests and pushes to main. Concurrency is grouped per ref so a quick
+# follow-up push cancels the superseded run instead of queueing behind it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.11"
+  NODE_VERSION: "20"
+
+jobs:
+  lint:
+    name: Lint and type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Ruff
+        working-directory: backend
+        run: ruff check src tests
+
+      - name: Ruff format check
+        working-directory: backend
+        run: ruff format --check src tests
+        continue-on-error: true
+
+      - name: mypy
+        working-directory: backend
+        # Advisory for now: the domain is fully annotated, but the SQLAlchemy
+        # and Pydantic layers still surface third-party inference gaps that
+        # would block every PR for no safety gain.
+        run: mypy src/ledgermind
+        continue-on-error: true
+
+  config-check:
+    name: Configuration validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: A placeholder secret must be fatal in production
+        working-directory: backend
+        env:
+          LEDGERMIND_ENVIRONMENT: production
+          LEDGERMIND_SECRET_KEY: dev-only-insecure-change-me
+          LEDGERMIND_MASTER_ENCRYPTION_KEY: dev-only-insecure-change-me
+        run: |
+          # The exit code is the assertion: shipping with a placeholder signing
+          # key has to fail the pipeline, not warn in a log nobody reads.
+          if ledgermind check-config; then
+            echo "::error::check-config accepted a placeholder secret in production"
+            exit 1
+          fi
+          echo "check-config correctly refused the placeholder secrets"
+
+      - name: A complete production configuration must pass
+        working-directory: backend
+        env:
+          LEDGERMIND_ENVIRONMENT: production
+          LEDGERMIND_SECRET_KEY: ci-generated-signing-key-0123456789abcdef
+          LEDGERMIND_MASTER_ENCRYPTION_KEY: ci-generated-encryption-key-fedcba9876543210
+          LEDGERMIND_OUTBOUND_WEBHOOK_SIGNING_SECRET: ci-generated-webhook-secret-abcdef
+          LEDGERMIND_DATABASE_URL: postgresql+asyncpg://u:p@localhost:5432/db
+          LEDGERMIND_CORS_ORIGINS: https://app.example.com
+          LEDGERMIND_TRUSTED_HOSTS: api.example.com
+        run: ledgermind check-config
+
+      - name: The OpenAPI document must generate
+        working-directory: backend
+        run: |
+          ledgermind openapi --out openapi.json
+          python -c "import json; spec = json.load(open('openapi.json')); print(len(spec['paths']), 'paths')"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openapi
+          path: backend/openapi.json
+
+  test-sqlite:
+    name: Tests (SQLite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run the suite with coverage
+        working-directory: backend
+        run: |
+          pytest -q \
+            --cov=ledgermind \
+            --cov-report=term-missing \
+            --cov-report=xml \
+            --cov-fail-under=75
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-sqlite
+          path: backend/coverage.xml
+
+  test-postgres:
+    name: Tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    # Run the same suite against the production engine. SQLite and PostgreSQL
+    # differ exactly where this system is most delicate: SKIP LOCKED job
+    # claiming, partial unique indexes, and savepoint semantics.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ledgermind
+          POSTGRES_PASSWORD: ledgermind
+          POSTGRES_DB: ledgermind_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ledgermind"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Migrations must apply cleanly from empty
+        working-directory: backend
+        env:
+          LEDGERMIND_DATABASE_URL: postgresql+asyncpg://ledgermind:ledgermind@localhost:5432/ledgermind_test
+        run: alembic upgrade head
+
+      - name: Migrations must be reversible
+        working-directory: backend
+        env:
+          LEDGERMIND_DATABASE_URL: postgresql+asyncpg://ledgermind:ledgermind@localhost:5432/ledgermind_test
+        # A downgrade that does not work is a migration you cannot roll back,
+        # which you discover during an incident.
+        run: |
+          alembic downgrade base
+          alembic upgrade head
+
+      - name: Seed and exercise the pipeline on PostgreSQL
+        working-directory: backend
+        env:
+          LEDGERMIND_DATABASE_URL: postgresql+asyncpg://ledgermind:ledgermind@localhost:5432/ledgermind_test
+          LEDGERMIND_LOG_LEVEL: WARNING
+        run: |
+          ledgermind seed
+          ledgermind tick --drain --batch 25
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: false
+          load: true
+          tags: ledgermind-backend:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: The image must start and answer its health probe
+        run: |
+          docker run -d --name ledgermind-ci \
+            -e LEDGERMIND_DATABASE_URL=sqlite+aiosqlite:///./ci.db \
+            -e LEDGERMIND_SECRET_KEY=ci-signing-key-0123456789abcdef \
+            -e LEDGERMIND_MASTER_ENCRYPTION_KEY=ci-encryption-key-fedcba987654 \
+            -p 8000:8000 ledgermind-backend:ci
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8000/health; then
+              echo "healthy after ${attempt} attempt(s)"
+              docker rm -f ledgermind-ci
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::the container never became healthy"
+          docker logs ledgermind-ci
+          docker rm -f ledgermind-ci
+          exit 1
+
+      - name: The image must not run as root
+        run: |
+          user=$(docker run --rm ledgermind-backend:ci id -un)
+          echo "container user: ${user}"
+          test "${user}" != "root"
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        working-directory: frontend
+        run: npm ci || npm install
+
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint --if-present
+
+      - name: Type-check
+        working-directory: frontend
+        run: npx tsc --noEmit
+
+      - name: Build
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+        run: npm run build

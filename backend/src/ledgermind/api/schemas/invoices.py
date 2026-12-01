@@ -42,7 +42,7 @@ class InvoiceLineOut(Schema):
     tax: MoneyOut | None = None
 
     @classmethod
-    def of(cls, line: InvoiceLine) -> "InvoiceLineOut":
+    def of(cls, line: InvoiceLine) -> InvoiceLineOut:
         return cls(line_no=line.line_no, description=line.description, quantity=line.quantity,
                    unit_price=MoneyOut.of(line.unit_price), amount=MoneyOut.of(line.amount),
                    gl_code=line.gl_code, po_line_no=line.po_line_no, sku=line.sku,
@@ -76,20 +76,28 @@ class InvoiceSummary(Schema):
     invoice_date: date | None
     due_date: date | None
     gl_code: str | None
-    risk_flags: list[str]
+    risk_flags: list[str] = Field(
+        description="Risk codes, e.g. exact_duplicate, vendor_bank_changed.")
+    match_exceptions: list[str] = Field(
+        default_factory=list,
+        description="Three-way match exception codes, e.g. price_over_tolerance. Surfaced on the "
+                    "summary so a queue row can say *why* an invoice is stuck without the client "
+                    "fetching each invoice's full match breakdown.")
     decision_reason: str
     source: str
     received_at: datetime
     updated_at: datetime
 
     @classmethod
-    def of(cls, invoice: Invoice) -> "InvoiceSummary":
+    def of(cls, invoice: Invoice) -> InvoiceSummary:
         return cls(
             id=invoice.id, status=invoice.status, vendor_id=invoice.vendor_id,
             vendor_name=invoice.vendor_name_raw, invoice_number=invoice.invoice_number,
             po_number=invoice.po_number, total=MoneyOut.of(invoice.total),
             invoice_date=invoice.invoice_date, due_date=invoice.due_date,
             gl_code=invoice.gl_code, risk_flags=list(invoice.risk_flags),
+            match_exceptions=[str(code) for code in
+                              (invoice.match_summary or {}).get("exceptions", [])],
             decision_reason=invoice.decision_reason, source=invoice.source,
             received_at=invoice.received_at, updated_at=invoice.updated_at,
         )
@@ -117,7 +125,7 @@ class InvoiceDetail(InvoiceSummary):
     document_text: str = Field(default="", description="The source document, for side-by-side review.")
 
     @classmethod
-    def of(cls, invoice: Invoice, *, include_document: bool = True) -> "InvoiceDetail":
+    def of(cls, invoice: Invoice, *, include_document: bool = True) -> InvoiceDetail:
         extraction = None
         if invoice.extraction is not None:
             extraction = ExtractionOut(
@@ -156,7 +164,7 @@ class DecisionOut(Schema):
     extraction_confidence: float
 
     @classmethod
-    def of(cls, result: ProcessResult) -> "DecisionOut":
+    def of(cls, result: ProcessResult) -> DecisionOut:
         return cls(outcome=result.outcome.value, reasons=list(result.reasons),
                    approval_id=result.approval_id, risk_flags=list(result.risk_flags),
                    policy=dict(result.policy), match_summary=dict(result.match_summary),

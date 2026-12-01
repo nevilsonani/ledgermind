@@ -17,7 +17,7 @@ from ledgermind.core.errors import DuplicateError, NotFoundError, OptimisticConc
 from ledgermind.core.ids import new_id
 from ledgermind.core.money import Money
 from ledgermind.domain.approvals.models import ApprovalRequest, ApprovalStatus
-from ledgermind.domain.identity.models import Role, Tenant, User
+from ledgermind.domain.identity.models import Principal, Role, Tenant, User
 from ledgermind.domain.invoices.models import Invoice, InvoiceLine, InvoiceStatus
 from ledgermind.domain.payments.models import Payment
 from ledgermind.domain.vendors.models import BankAccountRef, Vendor, VendorStatus
@@ -52,7 +52,7 @@ async def make_vendor(container, tenant_id: str, *, name: str = "Northwind Suppl
     return vendor
 
 
-def approver(actor_id: str) -> "Principal":
+def approver(actor_id: str) -> Principal:
     from ledgermind.domain.identity.models import Principal
 
     return Principal(id=actor_id, tenant_id="ten_1", kind="user", role=Role.CONTROLLER,

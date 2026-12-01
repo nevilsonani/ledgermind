@@ -9,7 +9,7 @@ low-confidence.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 from ledgermind.application.container import Container
 from ledgermind.core.config import Settings
@@ -17,7 +17,6 @@ from ledgermind.core.ids import new_id
 from ledgermind.core.logging import get_logger
 from ledgermind.core.money import Money
 from ledgermind.domain.identity.models import Role
-from ledgermind.domain.payments.models import PaymentMethod
 from ledgermind.domain.procurement.models import (
     GoodsReceipt,
     GoodsReceiptLine,

@@ -28,7 +28,7 @@ class SystemClock:
 
 
 class FrozenClock:
-    __slots__ = ("_now", "_mono")
+    __slots__ = ("_mono", "_now")
 
     def __init__(self, start: datetime | None = None) -> None:
         self._now = start or datetime(2026, 1, 1, tzinfo=UTC)

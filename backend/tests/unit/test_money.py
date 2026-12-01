@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
 from decimal import Decimal
 
 import pytest
@@ -138,7 +139,9 @@ class TestRepresentation:
         assert len({Money(100, "USD"), Money(100, "USD"), Money(100, "EUR")}) == 2
 
     def test_is_immutable(self):
-        with pytest.raises(Exception):
+        # Frozen and slotted: an amount cannot be mutated in place, so a Money
+        # passed into a function cannot come back changed.
+        with pytest.raises(FrozenInstanceError):
             Money(100).minor = 5  # type: ignore[misc]
 
 

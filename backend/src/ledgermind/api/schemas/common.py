@@ -36,7 +36,7 @@ class MoneyOut(Schema):
     display: str
 
     @classmethod
-    def of(cls, amount: Money | None) -> "MoneyOut | None":
+    def of(cls, amount: Money | None) -> MoneyOut | None:
         if amount is None:
             return None
         return cls(minor=amount.minor, currency=amount.currency,
@@ -62,7 +62,7 @@ class Page(Schema, Generic[T]):
     has_more: bool
 
     @classmethod
-    def of(cls, items: list[T], *, limit: int, offset: int) -> "Page[T]":
+    def of(cls, items: list[T], *, limit: int, offset: int) -> Page[T]:
         # has_more is derived from a full page rather than a COUNT(*): on the
         # hot list endpoints an extra aggregate per request is not worth the
         # precision, and the UI only needs to know whether to show "next".

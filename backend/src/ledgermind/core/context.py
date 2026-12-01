@@ -10,9 +10,10 @@ and every automated action is attributable.
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Iterator
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field, replace
-from typing import Any, Iterator
+from typing import Any
 
 from ledgermind.core.ids import new_id
 

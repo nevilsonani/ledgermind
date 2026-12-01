@@ -13,7 +13,8 @@ declares which scopes a route needs, and the domain enforces the rest.
 
 from __future__ import annotations
 
-from typing import Annotated, AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable
+from typing import Annotated
 
 from fastapi import Depends, Header, Query, Request
 

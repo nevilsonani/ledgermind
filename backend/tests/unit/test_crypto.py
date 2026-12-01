@@ -11,7 +11,11 @@ import time
 import pytest
 
 from ledgermind.core.config import settings_for_tests
-from ledgermind.core.errors import AuthenticationError, WebhookSignatureError
+from ledgermind.core.errors import (
+    AuthenticationError,
+    DataIntegrityError,
+    WebhookSignatureError,
+)
 from ledgermind.core.redaction import PLACEHOLDER, redact_text, scrub
 from ledgermind.infrastructure.crypto.encryption import Ciphertext, build_cipher
 from ledgermind.infrastructure.crypto.passwords import (
@@ -53,7 +57,7 @@ class TestEnvelopeEncryption:
         """
         cipher = build_cipher(MASTER)
         blob = cipher.encrypt(BANK, associated="ven_1")
-        with pytest.raises(Exception):
+        with pytest.raises(DataIntegrityError, match="authentication"):
             cipher.decrypt(blob, associated="ven_2")
 
     def test_a_tampered_ciphertext_is_rejected_not_silently_mangled(self):
@@ -63,12 +67,16 @@ class TestEnvelopeEncryption:
         cipher = build_cipher(MASTER)
         blob = cipher.encrypt(BANK, associated="ven_1")
         corrupted = blob[:-4] + ("AAAA" if not blob.endswith("AAAA") else "BBBB")
-        with pytest.raises(Exception):
+        with pytest.raises(DataIntegrityError, match="ciphertext failed authentication"):
             cipher.decrypt(corrupted, associated="ven_1")
 
     def test_a_different_master_key_cannot_decrypt(self):
         blob = build_cipher(MASTER).encrypt(BANK, associated="ven_1")
-        with pytest.raises(Exception):
+        # The data key is wrapped by the root key, so the wrong master fails at
+        # the unwrap step -- a distinct message from a corrupted ciphertext,
+        # which is what tells an operator whether they have a key problem or a
+        # storage problem.
+        with pytest.raises(DataIntegrityError, match="data key failed authentication"):
             build_cipher("a-completely-different-master-key-9876543210").decrypt(
                 blob, associated="ven_1")
 
@@ -107,7 +115,7 @@ class TestPasswords:
 
 class TestApiKeys:
     def test_the_secret_is_verifiable_only_against_its_own_hash(self):
-        full, prefix, stored = generate_api_key()
+        full, _prefix, stored = generate_api_key()
         assert verify_api_key(full, stored)
         other_full, _, _ = generate_api_key()
         assert not verify_api_key(other_full, stored)

@@ -24,11 +24,10 @@ from ledgermind.domain.invoices.models import Invoice, InvoiceStatus
 from ledgermind.domain.payments.models import Payment, PaymentStatus
 from ledgermind.domain.policy.models import SpendPolicy
 from ledgermind.domain.procurement.models import GoodsReceipt, PurchaseOrder
-from ledgermind.domain.vendors.models import Vendor, VendorStatus
+from ledgermind.domain.vendors.models import Vendor
 from ledgermind.infrastructure.crypto.encryption import SecretCipher
 from ledgermind.infrastructure.db import orm
 from ledgermind.infrastructure.repositories import mappers as m
-
 
 
 def _is_invoice_duplicate(exc: IntegrityError) -> bool:

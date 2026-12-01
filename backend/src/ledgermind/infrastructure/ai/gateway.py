@@ -14,8 +14,8 @@ free money.
 from __future__ import annotations
 
 import asyncio
-from collections import OrderedDict
 import time
+from collections import OrderedDict
 
 from ledgermind.core.clock import SYSTEM_CLOCK, Clock
 from ledgermind.core.config import Settings
@@ -135,7 +135,7 @@ class AIGateway:
 
             try:
                 return await self._breaker.call(call)
-            except (TimeoutError, asyncio.TimeoutError) as exc:
+            except TimeoutError as exc:
                 raise AIProviderError("AI call exceeded per-call timeout") from exc
 
         return await retry_async(attempt, policy=self._retry, deadline=deadline)

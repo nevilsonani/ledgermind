@@ -63,7 +63,9 @@ _URL_CREDENTIALS = re.compile(r"://([^:/@\s]+):([^@/\s]{1,200})@")
 
 def _redact_inline(text: str) -> str:
     def assignment(match: re.Match[str]) -> str:
-        key, separator, quote, value = match.groups()
+        # The value is matched only so it can be dropped -- the key and the
+        # separator are kept so the log line still reads sensibly.
+        key, separator, quote, _value = match.groups()
         return f"{key}{separator}{quote}{PLACEHOLDER}"
 
     text = _INLINE_ASSIGNMENT.sub(assignment, text)

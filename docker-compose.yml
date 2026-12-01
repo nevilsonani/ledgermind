@@ -1,0 +1,132 @@
+# Local production-shaped stack: PostgreSQL, Redis, the API, a dedicated
+# worker, and the frontend.
+#
+# The API and the worker run the same image with different commands, because
+# they are the same code -- the worker is the dispatcher without the HTTP
+# layer. Running them as separate services here mirrors how they scale in
+# production and surfaces any accidental dependency of one on the other.
+#
+#   docker compose up --build
+#   docker compose run --rm api ledgermind seed
+#
+# Everything starts with no paid API and no external service.
+
+name: ledgermind
+
+x-backend-env: &backend-env
+  LEDGERMIND_ENVIRONMENT: development
+  LEDGERMIND_LOG_FORMAT: json
+  LEDGERMIND_DATABASE_URL: postgresql+asyncpg://ledgermind:ledgermind@postgres:5432/ledgermind
+  LEDGERMIND_REDIS_URL: redis://redis:6379/0
+  # Local-only values. `ledgermind check-config` refuses these when
+  # ENVIRONMENT=production, which is the point.
+  LEDGERMIND_SECRET_KEY: compose-only-signing-key-not-for-production
+  LEDGERMIND_MASTER_ENCRYPTION_KEY: compose-only-encryption-key-not-for-production
+  LEDGERMIND_OUTBOUND_WEBHOOK_SIGNING_SECRET: compose-only-webhook-secret
+  LEDGERMIND_AI_PROVIDER: offline
+  LEDGERMIND_INTEGRATION_SANDBOX: "true"
+  LEDGERMIND_CORS_ORIGINS: http://localhost:3000
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ledgermind
+      POSTGRES_PASSWORD: ledgermind
+      POSTGRES_DB: ledgermind
+      # Faster index creation and comparisons; deterministic across platforms.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # pg_isready, not a TCP probe: the port opens before the server will
+      # accept queries, and dependents would start too early.
+      test: ["CMD-SHELL", "pg_isready -U ledgermind -d ledgermind"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: ./backend
+    environment: *backend-env
+    # Migrations run once, to completion, before anything serves traffic.
+    # Doing this in the API's startup path would mean N replicas racing to
+    # apply the same DDL.
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ./backend
+    environment:
+      <<: *backend-env
+      # The worker runs as its own service here, so the API should not also
+      # drain the queue -- otherwise job throughput is coupled to request load.
+      LEDGERMIND_EMBED_WORKER: "false"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+    environment: *backend-env
+    command: ["ledgermind", "worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # Scale with `docker compose up --scale worker=3`. The queue leases each
+    # job to exactly one worker, so replicas need no coordination.
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Baked at build time: Next.js inlines NEXT_PUBLIC_* into the client
+        # bundle, so it cannot be injected at container start.
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

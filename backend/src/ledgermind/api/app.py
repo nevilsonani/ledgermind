@@ -19,7 +19,7 @@ to smuggle a large body past the cap.
 from __future__ import annotations
 
 import contextlib
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,7 +30,18 @@ from ledgermind.api.middleware.context import CorrelationMiddleware
 from ledgermind.api.middleware.errors import register_error_handlers
 from ledgermind.api.middleware.ratelimit import RateLimitMiddleware
 from ledgermind.api.middleware.security import BodySizeLimitMiddleware, SecurityHeadersMiddleware
-from ledgermind.api.routes import agent, approvals, auth, invoices, ops, payments, system, vendors, webhooks
+from ledgermind.api.routes import (
+    agent,
+    approvals,
+    auth,
+    invoices,
+    ops,
+    payments,
+    procurement,
+    system,
+    vendors,
+    webhooks,
+)
 from ledgermind.application.container import Container
 from ledgermind.core.config import Settings, get_settings
 from ledgermind.core.logging import get_logger
@@ -64,6 +75,7 @@ TAGS = [
     {"name": "auth", "description": "Sessions, workspace members and API keys."},
     {"name": "invoices", "description": "Intake, queues, correction and reprocessing."},
     {"name": "vendors", "description": "Vendor master data and the bank-change control path."},
+    {"name": "procurement", "description": "Purchase orders and goods receipts -- the three-way match inputs."},
     {"name": "approvals", "description": "The human-in-the-loop queue."},
     {"name": "payments", "description": "Scheduling approved invoices for payment."},
     {"name": "agent", "description": "The natural-language AP copilot and its tools."},
@@ -123,6 +135,7 @@ def create_app(settings: Settings | None = None, *, container: Container | None 
     api.include_router(auth.router)
     api.include_router(invoices.router)
     api.include_router(vendors.router)
+    api.include_router(procurement.router)
     api.include_router(approvals.router)
     api.include_router(payments.router)
     api.include_router(agent.router)

@@ -10,7 +10,7 @@ is explainable ("routed to Controller because amount > $10,000").
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 
 from ledgermind.core.money import Money

@@ -29,6 +29,39 @@ def document(*, vendor: str, number: str, po: str | None, lines, total: str,
     )
 
 
+async def provision(client, headers, *, vendor_name: str, po_number: str, sku: str,
+                    description: str, quantity: float, unit_price: str,
+                    receive: float | None = None, requires_receipt: bool = True) -> dict:
+    """Set up the procurement side the way a customer would: vendor, PO, receipt.
+
+    Built fresh per test rather than leaning on seeded ids, so a change to the
+    demo data cannot quietly turn an end-to-end assertion into a tautology.
+    """
+    vendor = (await client.post("/api/v1/vendors", headers=headers, json={
+        "name": vendor_name, "payment_terms_days": 30, "default_gl_code": "6000",
+        "account_number": "123456789012", "routing_number": "021000021"})).json()
+    assert vendor.get("payable") is True, vendor
+
+    po = (await client.post("/api/v1/purchase-orders", headers=headers, json={
+        "po_number": po_number, "vendor_id": vendor["id"],
+        "requires_receipt": requires_receipt,
+        "lines": [{"description": description, "sku": sku,
+                   "quantity": quantity, "unit_price": unit_price}]})).json()
+    assert po.get("po_number") == po_number, po
+
+    receipt = None
+    if requires_receipt:
+        delivered = quantity if receive is None else receive
+        receipt = (await client.post(f"/api/v1/purchase-orders/{po['id']}/receipts",
+                                     headers=headers,
+                                     json={"receipt_number": f"GR-{po_number}",
+                                           "lines": [{"po_line_no": 1,
+                                                      "quantity_received": delivered}]})).json()
+        assert receipt.get("id"), receipt
+
+    return {"vendor": vendor, "po": po, "receipt": receipt}
+
+
 async def drain(client, headers) -> dict:
     """Run the queue to quiescence the way a worker process would."""
     totals = {"claimed": 0, "succeeded": 0, "failed": 0}
@@ -50,16 +83,25 @@ class TestTouchlessPath:
         with confident extraction, must clear without anyone touching it --
         and must still leave a complete, attributable audit trail.
         """
-        payload = document(vendor="Northwind Industrial Supply Co.", number="E2E-CLEAN-1",
-                           po="PO-1001",
-                           lines=[("Steel shelving unit", 1, "210.00", "210.00")],
+        setup = await provision(client, auth["controller"],
+                                vendor_name="Clearwater Fixings Ltd", po_number="PO-E2E-1",
+                                sku="CW-BOLT-M6", description="Stainless bolts M6",
+                                quantity=100, unit_price="2.10")
+        assert setup["po"]["status"] == "open"
+
+        payload = document(vendor="Clearwater Fixings Ltd", number="E2E-CLEAN-1",
+                           po="PO-E2E-1",
+                           lines=[("Stainless bolts M6", 100, "2.10", "210.00")],
                            total="210.00")
         created = (await client.post("/api/v1/invoices", headers=auth["clerk"],
                                      json={"document_text": payload})).json()
 
         assert created["decision"]["outcome"] == "auto_approved"
         assert created["invoice"]["status"] == "approved"
-        assert created["invoice"]["approved_by"] == [], "no human approver was needed"
+        # The automated approver is named rather than left blank: "approved by
+        # nobody" is indistinguishable from a missing record, and an auditor
+        # needs to see that the system took this decision, not a person.
+        assert created["invoice"]["approved_by"] == ["system:auto"]
 
         reasons = " ".join(created["decision"]["reasons"]).lower()
         assert "ceiling" in reasons
@@ -74,13 +116,17 @@ class TestTouchlessPath:
 
     async def test_the_touchless_invoice_can_then_be_paid_and_settles(self, client, auth,
                                                                        workspace):
-        payload = document(vendor="Northwind Industrial Supply Co.", number="E2E-CLEAN-2",
-                           po="PO-1001",
-                           lines=[("Steel shelving unit", 1, "210.00", "210.00")],
+        await provision(client, auth["controller"], vendor_name="Clearwater Fixings Ltd",
+                        po_number="PO-E2E-2", sku="CW-BOLT-M6",
+                        description="Stainless bolts M6", quantity=100, unit_price="2.10")
+        payload = document(vendor="Clearwater Fixings Ltd", number="E2E-CLEAN-2",
+                           po="PO-E2E-2",
+                           lines=[("Stainless bolts M6", 100, "2.10", "210.00")],
                            total="210.00")
-        invoice_id = (await client.post("/api/v1/invoices", headers=auth["clerk"],
-                                        json={"document_text": payload})
-                      ).json()["invoice"]["id"]
+        created = (await client.post("/api/v1/invoices", headers=auth["clerk"],
+                                     json={"document_text": payload})).json()
+        assert created["invoice"]["status"] == "approved", created["decision"]
+        invoice_id = created["invoice"]["id"]
 
         scheduled = (await client.post("/api/v1/payments", headers=auth["approver"],
                                        json={"invoice_id": invoice_id})).json()
@@ -111,8 +157,11 @@ class TestExceptionPath:
         override is audited under its own action -- distinguishable forever
         from a routine approval.
         """
-        payload = document(vendor="Northwind Industrial Supply Co.", number="E2E-CREEP-1",
-                           po="PO-1001",
+        await provision(client, auth["controller"], vendor_name="Clearwater Fixings Ltd",
+                        po_number="PO-E2E-3", sku="CW-SHELF",
+                        description="Steel shelving unit", quantity=6, unit_price="210.00")
+        payload = document(vendor="Clearwater Fixings Ltd", number="E2E-CREEP-1",
+                           po="PO-E2E-3",
                            lines=[("Steel shelving unit", 6, "260.00", "1560.00")],
                            total="1560.00")
         created = (await client.post("/api/v1/invoices", headers=auth["clerk"],
@@ -153,7 +202,7 @@ class TestExceptionPath:
             "an override must never be recorded as an ordinary approval"
 
     async def test_a_missing_po_is_held_not_silently_paid(self, client, auth, workspace):
-        payload = document(vendor="Northwind Industrial Supply Co.", number="E2E-NOPO-1",
+        payload = document(vendor="Fabrikam Cloud Services", number="E2E-NOPO-1",
                            po=None,
                            lines=[("Emergency courier", 1, "6200.00", "6200.00")],
                            total="6200.00")
@@ -170,16 +219,24 @@ class TestExceptionPath:
         rather than queued, and the rejection names the original so a human
         can confirm the call in seconds.
         """
-        payload = document(vendor="Northwind Industrial Supply Co.", number="E2E-DUP-1",
-                           po="PO-1001",
-                           lines=[("Steel shelving unit", 1, "210.00", "210.00")],
+        await provision(client, auth["controller"], vendor_name="Clearwater Fixings Ltd",
+                        po_number="PO-E2E-4", sku="CW-BOLT-M6",
+                        description="Stainless bolts M6", quantity=200, unit_price="2.10")
+        payload = document(vendor="Clearwater Fixings Ltd", number="E2E-DUP-1",
+                           po="PO-E2E-4",
+                           lines=[("Stainless bolts M6", 100, "2.10", "210.00")],
                            total="210.00")
         first = (await client.post("/api/v1/invoices", headers=auth["clerk"],
                                    json={"document_text": payload})).json()
+        assert first["created"] is True
 
-        # A second submission of the same invoice, re-typed so the content hash
-        # differs and only the business-level duplicate check can catch it.
-        retyped = payload.replace("Terms: Net 30", "Terms: Net 30 ")
+        # The same invoice re-sent under a different date: a new document, so
+        # the content hash differs and only the business-level check -- same
+        # vendor, same invoice number -- can catch it.
+        retyped = document(vendor="Clearwater Fixings Ltd", number="E2E-DUP-1",
+                           po="PO-E2E-4",
+                           lines=[("Stainless bolts M6", 100, "2.10", "210.00")],
+                           total="210.00", invoice_date="2026-02-02")
         second = (await client.post("/api/v1/invoices", headers=auth["clerk"],
                                     json={"document_text": retyped})).json()
 
@@ -241,15 +298,19 @@ class TestFraudPath:
         in the meantime the payment endpoint refuses -- so the fraud needs two
         compromised accounts, not one.
         """
-        vendors = (await client.get("/api/v1/vendors", headers=auth["controller"])).json()["items"]
-        vendor = next(v for v in vendors if v["payable"])
+        setup = await provision(client, auth["controller"],
+                                vendor_name="Clearwater Fixings Ltd", po_number="PO-E2E-5",
+                                sku="CW-BOLT-M6", description="Stainless bolts M6",
+                                quantity=100, unit_price="2.10")
+        vendor = setup["vendor"]
 
-        payload = document(vendor=vendor["name"], number="E2E-FRAUD-1", po="PO-1001",
-                           lines=[("Steel shelving unit", 1, "210.00", "210.00")],
+        payload = document(vendor=vendor["name"], number="E2E-FRAUD-1", po="PO-E2E-5",
+                           lines=[("Stainless bolts M6", 100, "2.10", "210.00")],
                            total="210.00")
-        invoice_id = (await client.post("/api/v1/invoices", headers=auth["clerk"],
-                                        json={"document_text": payload})
-                      ).json()["invoice"]["id"]
+        created = (await client.post("/api/v1/invoices", headers=auth["clerk"],
+                                     json={"document_text": payload})).json()
+        assert created["invoice"]["status"] == "approved", created["decision"]
+        invoice_id = created["invoice"]["id"]
 
         changed = await client.put(f"/api/v1/vendors/{vendor['id']}/bank",
                                    headers=auth["clerk"],
@@ -274,14 +335,17 @@ class TestFraudPath:
 
     async def test_an_invoice_arriving_during_a_bank_hold_is_flagged(self, client, auth,
                                                                       workspace):
-        vendors = (await client.get("/api/v1/vendors", headers=auth["controller"])).json()["items"]
-        vendor = next(v for v in vendors if v["payable"])
+        setup = await provision(client, auth["controller"],
+                                vendor_name="Clearwater Fixings Ltd", po_number="PO-E2E-6",
+                                sku="CW-BOLT-M6", description="Stainless bolts M6",
+                                quantity=100, unit_price="2.10")
+        vendor = setup["vendor"]
         await client.put(f"/api/v1/vendors/{vendor['id']}/bank", headers=auth["clerk"],
                          json={"account_number": "777766665555",
                                "routing_number": "121000358"})
 
-        payload = document(vendor=vendor["name"], number="E2E-FRAUD-2", po="PO-1001",
-                           lines=[("Steel shelving unit", 1, "210.00", "210.00")],
+        payload = document(vendor=vendor["name"], number="E2E-FRAUD-2", po="PO-E2E-6",
+                           lines=[("Stainless bolts M6", 100, "2.10", "210.00")],
                            total="210.00")
         created = (await client.post("/api/v1/invoices", headers=auth["clerk"],
                                      json={"document_text": payload})).json()

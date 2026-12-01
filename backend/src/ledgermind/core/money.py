@@ -12,9 +12,9 @@ currencies or lose precision.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
-from typing import Iterable
 
 from ledgermind.core.errors import ValidationError
 

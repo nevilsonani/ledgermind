@@ -356,10 +356,10 @@ class TestRateLimiting:
 
     async def test_a_throttled_response_says_when_to_retry(self, client, settings, container,
                                                            workspace):
+        import httpx
+
         from ledgermind.api.app import create_app
         from ledgermind.core.config import settings_for_tests
-
-        import httpx
 
         tight = settings_for_tests(database_url=settings.database_url, log_level="CRITICAL",
                                    embed_worker=False, auth_rate_limit_per_minute=3)

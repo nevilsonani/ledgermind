@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from ledgermind.core.money import Money, minor_units
+from ledgermind.core.money import Money
 from ledgermind.domain.invoices.models import ExtractionField, ExtractionResult, InvoiceLine
 
 # --------------------------------------------------------------------------- #
@@ -135,7 +135,7 @@ def parse_amount(raw: str, currency: str) -> Money | None:
         return None
     try:
         return Money.from_major(cleaned, currency)
-    except Exception:  # noqa: BLE001 - malformed numeral
+    except Exception:
         return None
 
 
@@ -155,7 +155,7 @@ def _search(
     patterns: list[re.Pattern[str]],
     text: str,
     *,
-    validator: "Callable[[str], bool] | None" = None,
+    validator: Callable[[str], bool] | None = None,
 ) -> tuple[str | None, float]:
     """Return (value, confidence). Earlier patterns are more explicit => higher confidence.
 

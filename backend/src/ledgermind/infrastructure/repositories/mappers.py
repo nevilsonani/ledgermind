@@ -12,7 +12,12 @@ from datetime import UTC, datetime
 
 from ledgermind.core.ids import new_id
 from ledgermind.core.money import Money
-from ledgermind.domain.approvals.models import ApprovalAction, ApprovalDecision, ApprovalRequest, ApprovalStatus
+from ledgermind.domain.approvals.models import (
+    ApprovalAction,
+    ApprovalDecision,
+    ApprovalRequest,
+    ApprovalStatus,
+)
 from ledgermind.domain.identity.models import ApiKey, Role, Scope, Tenant, User
 from ledgermind.domain.invoices.models import (
     ExtractionField,
@@ -157,10 +162,10 @@ def vendor_apply(row: orm.VendorRow, vendor: Vendor) -> None:
 # --------------------------------------------------------------------------- #
 def po_to_domain(row: orm.PurchaseOrderRow) -> PurchaseOrder:
     lines = [
-        PurchaseOrderLine(line_no=l.line_no, description=l.description, sku=l.sku, quantity=l.quantity,
-                          unit_price=Money(l.unit_price_minor, l.currency), gl_code=l.gl_code,
-                          billed_quantity=l.billed_quantity, received_quantity=l.received_quantity)
-        for l in row.lines
+        PurchaseOrderLine(line_no=line.line_no, description=line.description, sku=line.sku, quantity=line.quantity,
+                          unit_price=Money(line.unit_price_minor, line.currency), gl_code=line.gl_code,
+                          billed_quantity=line.billed_quantity, received_quantity=line.received_quantity)
+        for line in row.lines
     ]
     return PurchaseOrder(id=row.id, tenant_id=row.tenant_id, po_number=row.po_number, vendor_id=row.vendor_id,
                          currency=row.currency, lines=lines, status=PurchaseOrderStatus(row.status),
@@ -176,11 +181,11 @@ def po_to_row(po: PurchaseOrder) -> orm.PurchaseOrderRow:
     )
     row.lines = [
         orm.PurchaseOrderLineRow(
-            id=new_id("pol"), line_no=l.line_no, description=l.description, sku=l.sku,
-            quantity=l.quantity, unit_price_minor=l.unit_price.minor, currency=l.unit_price.currency,
-            gl_code=l.gl_code, billed_quantity=l.billed_quantity, received_quantity=l.received_quantity,
+            id=new_id("pol"), line_no=line.line_no, description=line.description, sku=line.sku,
+            quantity=line.quantity, unit_price_minor=line.unit_price.minor, currency=line.unit_price.currency,
+            gl_code=line.gl_code, billed_quantity=line.billed_quantity, received_quantity=line.received_quantity,
         )
-        for l in po.lines
+        for line in po.lines
     ]
     return row
 
@@ -189,9 +194,9 @@ def receipt_to_domain(row: orm.GoodsReceiptRow) -> GoodsReceipt:
     from datetime import date as _date
 
     lines = [
-        GoodsReceiptLine(po_line_no=l["po_line_no"], quantity_received=l["quantity_received"],
-                         received_date=_date.fromisoformat(l["received_date"]))
-        for l in (row.lines or [])
+        GoodsReceiptLine(po_line_no=line["po_line_no"], quantity_received=line["quantity_received"],
+                         received_date=_date.fromisoformat(line["received_date"]))
+        for line in (row.lines or [])
     ]
     return GoodsReceipt(id=row.id, tenant_id=row.tenant_id, receipt_number=row.receipt_number,
                         po_id=row.po_id, lines=lines, received_by=row.received_by,
@@ -202,8 +207,8 @@ def receipt_to_row(receipt: GoodsReceipt) -> orm.GoodsReceiptRow:
     return orm.GoodsReceiptRow(
         id=receipt.id, tenant_id=receipt.tenant_id, receipt_number=receipt.receipt_number,
         po_id=receipt.po_id, received_by=receipt.received_by, created_at=receipt.created_at,
-        lines=[{"po_line_no": l.po_line_no, "quantity_received": l.quantity_received,
-                "received_date": l.received_date.isoformat()} for l in receipt.lines],
+        lines=[{"po_line_no": line.po_line_no, "quantity_received": line.quantity_received,
+                "received_date": line.received_date.isoformat()} for line in receipt.lines],
     )
 
 
@@ -235,12 +240,12 @@ def _extraction_from_dict(d: dict | None) -> ExtractionResult | None:
 
 def invoice_to_domain(row: orm.InvoiceRow) -> Invoice:
     lines = [
-        InvoiceLine(line_no=l.line_no, description=l.description, quantity=l.quantity,
-                    unit_price=Money(l.unit_price_minor, l.currency),
-                    amount=Money(l.amount_minor, l.currency), gl_code=l.gl_code,
-                    po_line_no=l.po_line_no, sku=l.sku,
-                    tax=_money(l.tax_minor, l.currency))
-        for l in row.lines
+        InvoiceLine(line_no=line.line_no, description=line.description, quantity=line.quantity,
+                    unit_price=Money(line.unit_price_minor, line.currency),
+                    amount=Money(line.amount_minor, line.currency), gl_code=line.gl_code,
+                    po_line_no=line.po_line_no, sku=line.sku,
+                    tax=_money(line.tax_minor, line.currency))
+        for line in row.lines
     ]
     return Invoice(
         id=row.id, tenant_id=row.tenant_id, status=InvoiceStatus(row.status), vendor_id=row.vendor_id,

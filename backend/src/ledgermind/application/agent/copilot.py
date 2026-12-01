@@ -21,8 +21,9 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from ledgermind.core.errors import PermissionDeniedError, ValidationError
 from ledgermind.core.ids import new_id
@@ -77,7 +78,6 @@ class Copilot:
 
     # ------------------------------------------------------------------ #
     def _build_tools(self) -> dict[str, Tool]:
-        c = self._c
         tools = [
             Tool("list_invoices", "List or search invoices, optionally filtered by status.",
                  (Scope.INVOICES_READ,), False, self._list_invoices,
@@ -212,7 +212,7 @@ class Copilot:
                 payload = parse_json_response(response.text)
                 if payload.get("tool"):
                     return payload
-            except Exception as exc:  # noqa: BLE001 - fall back to rules
+            except Exception as exc:
                 log.warning("agent planner unavailable, using rule router",
                             extra={"error": str(exc)[:200]})
         return _rule_route(prompt)

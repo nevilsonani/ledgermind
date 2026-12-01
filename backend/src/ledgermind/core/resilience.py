@@ -12,9 +12,10 @@ from __future__ import annotations
 import asyncio
 import random
 from collections import deque
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Awaitable, Callable, Iterable, TypeVar
+from typing import TypeVar
 
 from ledgermind.core.clock import SYSTEM_CLOCK, Clock
 from ledgermind.core.errors import CircuitOpenError, LedgermindError, RateLimitedError
@@ -54,7 +55,7 @@ async def retry_async(
     sleep: SleepFn = asyncio.sleep,
     retryable: Callable[[BaseException], bool] = _is_retryable,
     rng: random.Random | None = None,
-    deadline: "Deadline | None" = None,
+    deadline: Deadline | None = None,
 ) -> T:
     last: BaseException | None = None
     for attempt in range(1, policy.max_attempts + 1):
@@ -62,7 +63,7 @@ async def retry_async(
             return await operation(attempt)
         except asyncio.CancelledError:
             raise
-        except BaseException as error:  # noqa: BLE001
+        except BaseException as error:
             last = error
             if attempt >= policy.max_attempts or not retryable(error):
                 raise
@@ -119,7 +120,7 @@ class CircuitBreakerConfig:
 
 
 class CircuitBreaker:
-    __slots__ = ("name", "config", "_clock", "_events", "_state", "_opened_at", "_half_calls", "_half_ok", "_lock")
+    __slots__ = ("_clock", "_events", "_half_calls", "_half_ok", "_lock", "_opened_at", "_state", "config", "name")
 
     def __init__(self, name: str, config: CircuitBreakerConfig | None = None, clock: Clock = SYSTEM_CLOCK) -> None:
         self.name = name
@@ -200,7 +201,7 @@ class CircuitBreaker:
             result = await operation()
         except asyncio.CancelledError:
             raise
-        except BaseException as error:  # noqa: BLE001
+        except BaseException as error:
             await self.record(not _counts_as_upstream(error))
             raise
         await self.record(True)
@@ -214,7 +215,7 @@ def _counts_as_upstream(error: BaseException) -> bool:
 
 
 class TokenBucket:
-    __slots__ = ("name", "rate", "capacity", "_tokens", "_updated", "_clock", "_lock")
+    __slots__ = ("_clock", "_lock", "_tokens", "_updated", "capacity", "name", "rate")
 
     def __init__(self, name: str, rate_per_second: float, capacity: float | None = None, clock: Clock = SYSTEM_CLOCK) -> None:
         if rate_per_second <= 0:
@@ -255,7 +256,7 @@ class TokenBucket:
 
 
 class KeyedRateLimiter:
-    __slots__ = ("_rate", "_capacity", "_clock", "_buckets", "_max_keys", "_lock")
+    __slots__ = ("_buckets", "_capacity", "_clock", "_lock", "_max_keys", "_rate")
 
     def __init__(self, rate_per_second: float, capacity: float | None = None, clock: Clock = SYSTEM_CLOCK, max_keys: int = 50_000) -> None:
         self._rate = rate_per_second
@@ -295,7 +296,7 @@ class Bulkhead:
     async def run(self, operation: Callable[[], Awaitable[T]]) -> T:
         try:
             await asyncio.wait_for(self._semaphore.acquire(), timeout=self.acquire_timeout)
-        except (TimeoutError, asyncio.TimeoutError) as exc:
+        except TimeoutError as exc:
             raise RateLimitedError(f"bulkhead '{self.name}' saturated", retry_after=self.acquire_timeout,
                                    details={"bulkhead": self.name}) from exc
         try:
@@ -315,7 +316,7 @@ async def gather_bounded(operations: Iterable[Callable[[], Awaitable[T]]], *, li
                 results[index] = await operation()
             except asyncio.CancelledError:
                 raise
-            except BaseException as error:  # noqa: BLE001
+            except BaseException as error:
                 if not return_exceptions:
                     raise
                 results[index] = error
