@@ -51,7 +51,7 @@ import {
 
 export default function InvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { can, user } = useSession();
+  const { can } = useSession();
   const [tab, setTab] = useState<"evidence" | "document" | "trail">("evidence");
 
   const invoice = useResource<InvoiceDetail>(

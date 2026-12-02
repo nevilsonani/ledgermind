@@ -9,11 +9,11 @@
  * someone external, and the answer has to be retrievable in seconds.
  */
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 
 import { api } from "@/lib/api";
-import { dateTime, humanise } from "@/lib/format";
+import { dateTime } from "@/lib/format";
 import { useResource } from "@/lib/use-resource";
 import type { AuditEvent, Page } from "@/lib/types";
 import { PageHeader } from "@/components/shell";
@@ -139,8 +139,8 @@ export default function AuditPage() {
           <>
             <Table head={["When", "Action", "Actor", "Resource", "Summary", ""]}>
               {items.map((event) => (
-                <>
-                  <tr key={event.id} className="hover:bg-paper/60">
+                <Fragment key={event.id}>
+                  <tr className="hover:bg-paper/60">
                     <Td mono className="whitespace-nowrap text-ink-muted">
                       {dateTime(event.created_at)}
                     </Td>
@@ -185,7 +185,7 @@ export default function AuditPage() {
                     </Td>
                   </tr>
                   {expanded === event.id && (
-                    <tr key={`${event.id}-detail`} className="bg-paper">
+                    <tr className="bg-paper">
                       <Td className="px-5 py-3" mono>
                         <span className="text-[11px] text-ink-muted">correlation</span>
                       </Td>
@@ -203,7 +203,7 @@ export default function AuditPage() {
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               ))}
             </Table>
 

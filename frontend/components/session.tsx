@@ -48,9 +48,34 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Resolving the caller on mount is deliberately not `load()`: that one also
+  // serves the `refresh` callback, where setting state synchronously is fine. In
+  // an effect it is not, so this path always goes through a promise -- the
+  // no-token case resolves to `null` instead of short-circuiting -- and the
+  // provider therefore commits once, in a settled order, rather than rendering
+  // an interim state nobody asked for.
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        // Without a token nobody is signed in and `/auth/me` would only 401.
+        const whoami = await (getAccessToken()
+          ? api.get<WhoAmI>("/api/v1/auth/me")
+          : Promise.resolve(null));
+        if (!cancelled) setUser(whoami);
+      } catch {
+        clearTokens();
+        if (!cancelled) setUser(null);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
